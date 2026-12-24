@@ -363,6 +363,7 @@ const App = (() => {
       moduleId = 'data';
     }
     _currentModule = moduleId;
+    if (moduleId !== 'home' && typeof HomeTagline !== 'undefined') HomeTagline.unmount();
     updateNavigation();
     $$('.nav-item').forEach(n => n.classList.remove('active'));
     const navEl = document.getElementById(`nav-${moduleId}`);
