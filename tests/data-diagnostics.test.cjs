@@ -46,7 +46,7 @@ const diagnostics = context.__Diagnostics;
       { age:26, income:13, region:'B', constant:1 },
       { age:28, income:14, region:'B', constant:1 },
       { age:30, income:15, region:'A', constant:1 },
-      { age:999, income:16, region:'A', constant:1 },
+      { age:999, income:'16', region:'A', constant:1 },
       { age:null, income:'not-a-number', region:'C', constant:1 },
       { age:100, income:100, region:'C', constant:1 },
       { age:null, income:null, region:null, constant:null },
@@ -65,6 +65,7 @@ const diagnostics = context.__Diagnostics;
   assert.ok(age.outliers.length >= 1, 'IQR outlier screening should detect a clear extreme value');
   const income = report.variables.find(v => v.name === 'income');
   assert.equal(income.invalidNumeric, 1, 'non-numeric text in numeric column should be flagged');
+  assert.equal(income.numericStoredAsText, 1, 'numeric strings should be profiled but not converted in the source dataset');
   assert.ok(report.findings.some(v => v.code === 'duplicate-cases'), 'exact duplicate rows should be detected');
   assert.equal(report.summary.duplicateRows, 1, 'duplicate count should count all repeated rows');
   assert.equal(age.outlierCount, age.outliers.length, 'small outlier sets should expose their full example list');
@@ -76,7 +77,7 @@ const diagnostics = context.__Diagnostics;
   assert.equal(exported.variables.length, 4);
   assert.ok(!JSON.stringify(exported).includes('"cases":'), 'quality export must not contain raw dataset rows');
   const csv = diagnostics.exportProfilesCsv(report);
-  assert.ok(csv.includes('variable,label,type'));
+  assert.ok(csv.startsWith('\uFEFF"variable","label","type"'));
   assert.ok(csv.includes('"age"'));
 
   const manyDuplicates = await diagnostics.analyzeDataset({
