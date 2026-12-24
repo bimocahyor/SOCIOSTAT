@@ -207,20 +207,24 @@ const DataDiagnostics = (() => {
           else userMissing++;
         } else {
           observed++;
-          distinct.add(valueKey(raw));
-          const key = valueKey(raw);
-          const current = frequency.get(key);
-          if (current) current.count++;
-          else frequency.set(key, { value: raw, label: display(raw), count: 1 });
           if (raw && typeof raw === 'object') nonScalar++;
           if (variable.type === 'numeric') {
             const parsed = numericValue(raw);
-            if (!parsed) invalidNumeric++;
-            else {
+            if (!parsed) {
+              invalidNumeric++;
+              distinct.add(valueKey(raw));
+            } else {
               numericValues.push(parsed.value);
               numericValueRows.push({ caseNumber: caseIndex + 1, rawValue: display(raw), value: parsed.value });
+              distinct.add(valueKey(parsed.value));
               if (parsed.fromText) numericStoredAsText++;
             }
+          } else {
+            distinct.add(valueKey(raw));
+            const key = valueKey(raw);
+            const current = frequency.get(key);
+            if (current) current.count++;
+            else frequency.set(key, { value: raw, label: display(raw), count: 1 });
           }
         }
       }

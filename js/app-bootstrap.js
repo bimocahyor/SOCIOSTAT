@@ -55,7 +55,7 @@ const App = (() => {
       { id: 'output',    icon: '📋', label: 'Output', requiresDataset: true },
       { id: 'history',   icon: '🕐', label: 'History', requiresDataset: true },
       { id: 'syntax',    icon: '📝', label: 'Syntax', requiresDataset: true },
-      { id: 'quality',   icon: '◈',  label: 'Data Quality', requiresDataset: true },
+      { id: 'quality',   icon: '◈',  label: I18N.getLang() === 'id' ? 'Kualitas Data' : 'Data Quality', requiresDataset: true },
       { id: 'ai',        icon: '🤖', label: 'AI Assistant', requiresDataset: true },
       { id: 'settings',  icon: '⚙',  label: 'Settings' },
       { id: 'help',      icon: '❓', label: 'Help' },
