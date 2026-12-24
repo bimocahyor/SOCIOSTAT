@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage-project.js'), 'utf8').replace(/\\r\\n/g, '\\n');
+const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage-project.js'), 'utf8').replace(/\r\n/g, '\n');
 const dbSectionEnd = source.indexOf('/* ══════════════════════════════════════════════════════════════════\n   SECTION 4: STATISTICAL ENGINE');
 assert.ok(dbSectionEnd > 0, 'the IndexedDB module should be isolated at the start of storage-project.js');
 
