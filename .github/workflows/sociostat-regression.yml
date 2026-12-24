@@ -1,0 +1,47 @@
+name: SOCIOSTAT regression tests
+
+on:
+  push:
+    branches:
+      - main
+      - "stage1/**"
+    paths:
+      - "js/**"
+      - "tests/**"
+      - "index.html"
+      - ".github/workflows/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "js/**"
+      - "tests/**"
+      - "index.html"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Statistical and project reliability tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run all regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          test_files=(tests/*.test.cjs)
+          if ((${#test_files[@]} == 0)); then echo "No regression tests found"; exit 1; fi
+          for test_file in "${test_files[@]}"; do
+            echo "::group::${test_file}"
+            node "${test_file}"
+            echo "::endgroup::"
+          done
