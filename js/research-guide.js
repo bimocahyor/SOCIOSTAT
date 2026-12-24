@@ -86,6 +86,12 @@ const ResearchGuide = (() => {
       select.appendChild(el('option',{value:option.value},I18N.getLang()==='id'?option.id:option.en));
     });
     select.value=selected||'';
+    // A displayed default is already a user-visible choice. Persist it into
+    // the form model immediately; relying only on "change" misses untouched
+    // defaults and attempts to re-select the current option.
+    if(selected!==undefined&&selected!==null&&selected!==''&&select.value!==''){
+      setFormPath(key,select.value);
+    }
     select.addEventListener('change',()=>{
       setFormPath(key,select.value);
       assessment=null;
@@ -155,7 +161,10 @@ const ResearchGuide = (() => {
   }
   function addManualKind(parent,key,label,selected,includeBinary){
     const options=KIND_OPTIONS.filter(option=>includeBinary||option.value!=='binary');
-    return addSelect(parent,'manual.'+key,label,options,selected||'numeric');
+    const validSelection=options.some(option=>option.value===selected);
+    const initialValue=validSelection?selected:'numeric';
+    setFormPath('manual.'+key,initialValue);
+    return addSelect(parent,'manual.'+key,label,options,initialValue);
   }
   function renderIntro(){
     const ui=shell(t('Research & Analysis Intelligence','Kecerdasan Penelitian & Analisis'),
