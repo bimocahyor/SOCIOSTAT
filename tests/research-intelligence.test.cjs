@@ -39,6 +39,7 @@ function makeDataset(){
     {name:'post',type:'numeric',measurementLevel:'scale'},
     {name:'follow',type:'numeric',measurementLevel:'scale'},
     {name:'gender',type:'string',measurementLevel:'nominal'},
+    {name:'membership',type:'string',measurementLevel:'nominal'},
     {name:'group',type:'string',measurementLevel:'nominal'},
     {name:'group3',type:'string',measurementLevel:'nominal'},
     {name:'y',type:'numeric',measurementLevel:'scale'},
@@ -71,6 +72,7 @@ function makeDataset(){
       post:12+index+(index%2),
       follow:13+index,
       gender:index%2===0?'Female':'Male',
+      membership:index%2===0?'Ikut':'Tidak ikut',
       group,
       group3,
       y:5+(2.1*age)+(index%3),
@@ -98,6 +100,8 @@ const profile=intelligence.profileDataset(dataset);
 assert.equal(profile.available,true);
 assert.equal(profile.variables.find(v=>v.name==='ybin').kind,'binary',
   'numeric nominal variable with exactly two values should be profiled as binary');
+assert.equal(profile.variables.find(v=>v.name==='membership').kind,'binary',
+  'string nominal variable with exactly two values should be profiled as binary');
 assert.equal(profile.variables.find(v=>v.name==='attitude').kind,'ordinal',
   'ordinal numeric variable must remain ordinal');
 assert.equal(profile.variables.find(v=>v.name==='income').invalidNumeric,1,
@@ -130,10 +134,26 @@ assert.ok(!spearman.alternatives.some(x=>x.id==='pearson'),
 const categorical=assess({goal:'relationship',variables:{x:'gender',y:'region'}});
 expectPrimary('categorical association',categorical,'crosstabs');
 
-const mixedRelationship=assess({goal:'relationship',variables:{x:'age',y:'gender'}});
-assert.equal(mixedRelationship.status,'blocked',
-  'mixed numeric-categorical relationship must not be silently sent to Pearson');
-assert.equal(mixedRelationship.primary,null);
+const mixedRelationship=assess({goal:'relationship',relationshipPattern:'unsure',variables:{x:'membership',y:'y'}});
+expectPrimary('binary text category and numeric-scale outcome',mixedRelationship,'point_biserial');
+assert.equal(mixedRelationship.primary.parameters.binary_variable,'membership');
+assert.equal(mixedRelationship.primary.parameters.numeric_variable,'y');
+const reversedPointBiserial=assess({goal:'relationship',variables:{x:'y',y:'membership'}});
+expectPrimary('numeric-scale and binary text category in reversed order',reversedPointBiserial,'point_biserial');
+const numericBinaryPointBiserial=assess({goal:'relationship',variables:{x:'nominal_code',y:'y'}});
+expectPrimary('numeric-coded nominal binary and scale outcome',numericBinaryPointBiserial,'point_biserial');
+const binaryOrdinal=assess({goal:'relationship',variables:{x:'membership',y:'attitude'}});
+expectPrimary('binary categories and numeric ordinal outcome',binaryOrdinal,'mannwhitney');
+const threeGroupAssociation=assess({goal:'relationship',variables:{x:'group3',y:'y'}});
+expectPrimary('three-category predictor and numeric outcome',threeGroupAssociation,'anova_oneway');
+assert.ok(threeGroupAssociation.alternatives.some(item=>item.id==='kruskalwallis'));
+const threeGroupOrdinal=assess({goal:'relationship',variables:{x:'group3',y:'attitude'}});
+expectPrimary('three-category predictor and ordinal numeric outcome',threeGroupOrdinal,'kruskalwallis');
+const stringBinaryPair=assess({goal:'relationship',variables:{x:'gender',y:'region'}});
+expectPrimary('two binary categorical variables',stringBinaryPair,'crosstabs');
+const manualPointBiserial=intelligence.assess({goal:'relationship',manual:{xKind:'binary',yKind:'numeric'}},null);
+assert.equal(manualPointBiserial.primary&&manualPointBiserial.primary.id,'point_biserial');
+assert.equal(manualPointBiserial.status,'needs-input');
 
 const independentT=assess({goal:'compare',comparisonDesign:'independent',variables:{outcome:'y',group:'group'}});
 expectPrimary('two independent groups',independentT,'independent_t');
@@ -160,7 +180,9 @@ const repeated=assess({goal:'compare',comparisonDesign:'repeated',variables:{mea
 expectPrimary('three repeated measurements',repeated,'friedman');
 
 const binaryGroups=assess({goal:'compare',comparisonDesign:'independent',variables:{outcome:'ybin',group:'gender'}});
-expectPrimary('binary outcome versus groups',binaryGroups,'crosstabs');
+expectPrimary('binary outcome versus binary string grouping variable',binaryGroups,'crosstabs');
+const binaryGroupComparison=assess({goal:'compare',comparisonDesign:'independent',variables:{outcome:'y',group:'membership'}});
+expectPrimary('numeric outcome versus binary string grouping variable',binaryGroupComparison,'independent_t');
 
 const linear=assess({goal:'effect',effectAim:'association',variables:{outcome:'y',predictors:['age','x']}});
 expectPrimary('numeric outcome model',linear,'linear_regression');
@@ -179,6 +201,12 @@ const categoricalEffect=assess({goal:'effect',variables:{outcome:'y',predictors:
 expectPrimary('numeric outcome with three-category predictor',categoricalEffect,'anova_oneway');
 const categoricalEffectRank=assess({goal:'effect',distribution:'ordinal_or_skewed',variables:{outcome:'y',predictors:['group3']}});
 expectPrimary('skewed numeric outcome with three-category predictor',categoricalEffectRank,'kruskalwallis');
+
+const binaryStringEffect=assess({goal:'effect',variables:{outcome:'y',predictors:['membership']}});
+expectPrimary('numeric outcome with binary string predictor',binaryStringEffect,'independent_t');
+assert.ok(binaryStringEffect.cautions.some(item=>/does not adjust|tidak mengendalikan/i.test(item.en+' '+item.id)));
+const binaryStringCrosstab=assess({goal:'effect',variables:{outcome:'ybin',predictors:['membership']}});
+expectPrimary('binary outcome and binary text predictor',binaryStringCrosstab,'crosstabs');
 
 const causal=assess({goal:'effect',effectAim:'causal',causalDesign:'observational',
   variables:{outcome:'y',predictors:['age','x']}});
