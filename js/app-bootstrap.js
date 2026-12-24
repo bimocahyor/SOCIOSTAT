@@ -1245,19 +1245,6 @@ const LibraryLoader = (() => {
     });
   }
 
-  function showOpenButton() {
-    if (!splashActs) return;
-    if (splashSub) splashSub.textContent = 'Core application ready.';
-    if (splashSpin) splashSpin.classList.add('hidden');
-    splashActs.style.display = 'block';
-    splashActs.innerHTML = '';
-    const btn = document.createElement('button');
-    btn.className = 'btn btn-primary';
-    btn.textContent = 'Open SOCIOSTAT';
-    btn.onclick = () => launchApp();
-    splashActs.appendChild(btn);
-  }
-
   function launchApp() {
     DB.init().then(() => App.init()).catch(err => {
       console.error('[SOCIOSTAT] DB init failed, running without persistence:', err);
@@ -1336,12 +1323,13 @@ const LibraryLoader = (() => {
       }
     }
 
-    // Hard deadline: 5 seconds → show [Open SOCIOSTAT] button instead of auto-launching
+    // Hard deadline: open the core workspace even if optional CDNs are still loading.
+    // Individual tools report unavailable dependencies and can be retried independently.
     _forceTimer = setTimeout(() => {
       if (_launched) return;
-      clearTimeout(_pollTimer);
       updateSplashStatus();
-      showOpenButton();
+      if (splashSub) splashSub.textContent = 'Starting with available tools…';
+      launch();
     }, CORE_TIMEOUT_MS);
 
     // Start polling immediately

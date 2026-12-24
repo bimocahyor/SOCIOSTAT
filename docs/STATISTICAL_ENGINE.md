@@ -1,144 +1,73 @@
-# SOCIOSTAT — Statistical Engine
+# SOCIOSTAT — Statistical Engine (Published Runtime)
 
-## Design
+## Scope
 
-The statistical engine is the single source of truth for all numerical output.
-No statistics are computed in the frontend.
+This document describes the statistical engine loaded by the current root GitHub Pages application. The published runtime uses JavaScript modules in `js/`; the separate Python engine under `backend/` is an experimental backend scaffold and is not called by the current root `index.html`.
 
-## ProcedureRegistry Pattern
+## Published JavaScript execution path
 
-Every statistical procedure is registered with a full specification:
-
-```python
-ProcedureRegistry.register(ProcedureSpec(
-    id="linear_regression",
-    category="regression",
-    display_name="Linear Regression",
-    required_inputs=["dependent", "independent"],
-    input_schema=LinearRegressionInput,
-    validation_fn=validate_linear_regression,
-    execute_fn=execute_linear_regression,
-    output_schema=LinearRegressionOutput,
-    syntax_generator=linear_regression_syntax,
-    assumption_checkers=[
-        check_linearity,
-        check_multicollinearity,
-        check_residual_normality,
-        check_homoscedasticity,
-        check_influential_points,
-    ],
-    interpretation_template="linear_regression",
-))
+```text
+Analysis dialog or Syntax
+        │
+        ▼
+ProcedureRegistry / StatProcs
+        │
+        ▼
+Stats.resolveDataset()
+        │
+        ▼
+Statistical procedure
+        │
+        ▼
+Structured result, warnings, and assumptions
+        │
+        ▼
+Output Viewer
 ```
 
-## Engine Layers
+Primary files:
 
-```
-User Request (UI dialog or Syntax)
-         │
-         ▼
-  AnalysisSpec (typed Pydantic model)
-         │
-         ▼
-  ProcedureValidator
-  - variable existence
-  - measurement level compatibility
-  - data type checks
-  - sample size minimum
-  - missing data assessment
-         │
-         ▼
-  DatasetResolver
-  - apply active filter
-  - apply weights
-  - apply split
-  - resolve missing values (listwise / pairwise)
-         │
-         ▼
-  AssumptionChecker (pre-analysis)
-         │
-         ▼
-  ComputeEngine (NumPy / SciPy / Statsmodels)
-         │
-         ▼
-  WarningEngine
-  - check numerical stability
-  - flag unexpected results
-         │
-         ▼
-  ResultSerializer (typed Pydantic output schema)
-         │
-         ▼
-  SyntaxGenerator
-         │
-         ▼
-  OutputObjectBuilder
-         │
-         ▼
-  AnalysisRecord (stored to DB)
+- `js/statistics-core.js` — numerical utilities, distribution functions, data resolution, and shared calculations.
+- `js/statistical-procedures.js` — statistical procedure implementations and registry.
+- `js/analysis-dialogs.js` — analysis forms and variable selection.
+- `js/output-history.js` — result rendering and history.
+
+## Optional numerical dependency
+
+The bootstrap module attempts to load jStat from a CDN. When it is available, distribution functions use jStat. When it is unavailable, the JavaScript engine uses dependency-free numerical fallbacks for Student's t, Chi-square, and F distributions.
+
+A fixed constant or hard-coded p-value is never an acceptable fallback for a statistical distribution.
+
+Run the fallback test with:
+
+```bash
+node tests/statistics-core-fallback.test.cjs
 ```
 
-## Numerical Libraries
+This test deliberately runs with jStat absent, so it exercises the no-CDN fallback path.
 
-| Purpose                  | Library              |
-|--------------------------|----------------------|
-| Array operations         | NumPy 1.26+          |
-| DataFrame operations     | Pandas 2.0+          |
-| Statistical tests        | SciPy 1.11+          |
-| Linear models, GLM       | Statsmodels 0.14+    |
-| Machine learning         | Scikit-learn 1.3+    |
-| Effect sizes, power      | Pingouin 0.5+        |
-| Survival analysis        | Lifelines 0.27+      |
+## Procedure validation
 
-## Implemented Procedures (Phase 1-5)
+Every procedure should validate its minimum inputs before calculation:
 
-### Phase 3 — Core Statistics
-- `frequencies` — Frequency table
-- `descriptives` — Descriptive statistics
-- `explore` — Exploratory analysis with normality
-- `crosstabs` — Contingency table + chi-square
+- variable existence and type compatibility
+- sufficient valid observations
+- group counts for group comparisons
+- non-constant inputs where required
+- finite intermediate and final values
+- correct missing-data handling
 
-### Phase 4 — Inferential
-- `correlation_pearson` — Pearson correlation
-- `correlation_spearman` — Spearman correlation
-- `correlation_kendall` — Kendall correlation
-- `ttest_onesample` — One-sample t-test
-- `ttest_independent` — Independent samples t-test
-- `ttest_paired` — Paired samples t-test
-- `anova_oneway` — One-way ANOVA
+A procedure must return a structured error when requirements are not met. It must not display NaN or Infinity as valid findings.
 
-### Phase 5 — Research Statistics
-- `linear_regression_simple` — Simple linear regression
-- `linear_regression_multiple` — Multiple linear regression
-- `logistic_regression_binary` — Binary logistic regression
-- `reliability_alpha` — Cronbach's alpha
-- `factor_efa` — Exploratory factor analysis
-- `nonparametric_mannwhitney` — Mann-Whitney U
-- `nonparametric_wilcoxon` — Wilcoxon signed-rank
-- `nonparametric_kruskalwallis` — Kruskal-Wallis
+## Statistical verification status
 
-## Numerical Validation
+The presence of a function in source code does not by itself establish that the procedure is fully validated.
 
-Every procedure has:
-1. Unit tests with known reference values
-2. Comparison against trusted implementations (SciPy/Statsmodels)
-3. Defined numerical tolerance (typically 1e-6 for statistics, 1e-10 for exact)
-4. Edge case tests (n=2, all-same values, perfect correlation, etc.)
+For academic or publication use, compare each procedure against trusted reference software or libraries using:
+- fixed reference datasets
+- known-value test cases
+- missing-data and boundary cases
+- numerical tolerances declared per statistic
+- independent checks of assumptions and interpretation
 
-Reference datasets are stored in `backend/tests/reference_data/`.
-
-## Error Contract
-
-All computation errors return structured objects:
-
-```python
-class ComputationError(BaseModel):
-    procedure: str
-    error_code: str
-    message: str
-    likely_cause: str
-    suggested_action: str
-    technical_detail: str | None
-```
-
-Never return generic 500 errors for statistical failures.
+The separate backend Python test suite validates code under `backend/`; it does not automatically validate the published JavaScript implementation.
