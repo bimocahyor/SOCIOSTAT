@@ -55,6 +55,7 @@ const App = (() => {
       { id: 'output',    icon: '📋', label: 'Output', requiresDataset: true },
       { id: 'history',   icon: '🕐', label: 'History', requiresDataset: true },
       { id: 'syntax',    icon: '📝', label: 'Syntax', requiresDataset: true },
+      { id: 'quality',   icon: '◈',  label: 'Data Quality', requiresDataset: true },
       { id: 'ai',        icon: '🤖', label: 'AI Assistant', requiresDataset: true },
       { id: 'settings',  icon: '⚙',  label: 'Settings' },
       { id: 'help',      icon: '❓', label: 'Help' },
@@ -127,7 +128,7 @@ const App = (() => {
 
   /* ── Dataset-aware workspace navigation ───────────────────────── */
   const DATA_REQUIRED_MODULES = new Set([
-    'transform', 'analyze', 'graphs', 'output', 'history', 'ai', 'syntax'
+    'transform', 'analyze', 'graphs', 'output', 'history', 'ai', 'syntax', 'quality'
   ]);
 
   function _hasUsableDataset() {
@@ -185,6 +186,7 @@ const App = (() => {
     const tools = el('div', { class: 'workflow-tools' });
     if (hasData) {
       [
+        { id: 'quality', label: isId ? 'Kualitas Data' : 'Data Quality' },
         { id: 'transform', label: isId ? 'Transformasi' : 'Transform' },
         { id: 'graphs', label: isId ? 'Grafik' : 'Graphs' },
         { id: 'variables', label: isId ? 'Variabel' : 'Variables' },
@@ -386,6 +388,7 @@ const App = (() => {
       case 'settings':  renderSettings(workspace); break;
       case 'help':      renderHelpModule(workspace); break;
       case 'formulas':  FormulaCalculator.render(workspace); break;
+      case 'quality':   DataDiagnostics.render(workspace); break;
     }
     updateStatusBar();
   }
