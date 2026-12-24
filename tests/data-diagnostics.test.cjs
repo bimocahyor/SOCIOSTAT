@@ -66,6 +66,8 @@ const diagnostics = context.__Diagnostics;
   const income = report.variables.find(v => v.name === 'income');
   assert.equal(income.invalidNumeric, 1, 'non-numeric text in numeric column should be flagged');
   assert.ok(report.findings.some(v => v.code === 'duplicate-cases'), 'exact duplicate rows should be detected');
+  assert.equal(report.summary.duplicateRows, 1, 'duplicate count should count all repeated rows');
+  assert.equal(age.outlierCount, age.outliers.length, 'small outlier sets should expose their full example list');
   assert.ok(report.findings.some(v => v.code === 'constant-variable'), 'constant column should be identified');
   assert.equal(JSON.stringify(dataset), before, 'the scan must not mutate the source dataset');
 
@@ -76,6 +78,13 @@ const diagnostics = context.__Diagnostics;
   const csv = diagnostics.exportProfilesCsv(report);
   assert.ok(csv.includes('variable,label,type'));
   assert.ok(csv.includes('"age"'));
+
+  const manyDuplicates = await diagnostics.analyzeDataset({
+    name:'Many duplicates', variables:[{name:'x',type:'numeric'}],
+    cases:[{x:1}, ...Array.from({length:65}, () => ({x:1}))]
+  });
+  assert.equal(manyDuplicates.summary.duplicateRows, 65, 'duplicate totals must remain exact after example display is capped');
+  assert.equal(manyDuplicates.structure.duplicateRows.length, 50, 'only a bounded set of duplicate examples should be retained');
 
   const broken = await diagnostics.analyzeDataset({ name:'Broken', variables:[], cases:[] });
   assert.ok(broken.findings.some(v => v.code === 'no-observations'));

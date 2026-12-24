@@ -54,7 +54,8 @@ const DataDiagnostics = (() => {
   }
   function histogram(values) {
     if (!values.length) return [];
-    const min = Math.min(...values), max = Math.max(...values);
+    let min = Infinity, max = -Infinity;
+    values.forEach(value => { if (value < min) min = value; if (value > max) max = value; });
     if (min === max) return [{ start: min, end: max, count: values.length, label: number(min) }];
     const bins = Math.max(5, Math.min(12, Math.ceil(Math.sqrt(values.length))));
     const width = (max - min) / bins;
@@ -84,7 +85,7 @@ const DataDiagnostics = (() => {
       n: values.length, min: sorted[0], q1, median, q3, max: sorted[sorted.length - 1],
       mean, standardDeviation, skewness: values.length >= 3 ? Stats.skewness(values) : null,
       excessKurtosis: values.length >= 4 ? Stats.kurtosis(values) : null,
-      iqr, lowerFence, upperFence, histogram: histogram(values), sorted
+      iqr, lowerFence, upperFence, histogram: histogram(values)
     };
   }
 
@@ -126,7 +127,7 @@ const DataDiagnostics = (() => {
     const orphanKeys = new Set();
     const duplicateRows = [];
     const firstRowBySignature = new Map();
-    let emptyRows = 0, malformedRows = 0;
+    let emptyRows = 0, malformedRows = 0, duplicateCount = 0;
     for (let start = 0; start < cases.length; start += CHUNK_SIZE) {
       const end = Math.min(cases.length, start + CHUNK_SIZE);
       for (let i = start; i < end; i++) {
@@ -148,6 +149,7 @@ const DataDiagnostics = (() => {
         actualRowIndexes.push(i);
         const signature = JSON.stringify(variableNames.map(name => valueKey(name && own(row, name) ? row[name] : undefined)));
         if (firstRowBySignature.has(signature)) {
+          duplicateCount++;
           if (duplicateRows.length < 50) duplicateRows.push({
             firstCase: firstRowBySignature.get(signature) + 1, duplicateCase: i + 1
           });
@@ -171,11 +173,11 @@ const DataDiagnostics = (() => {
         [...orphanKeys].slice(0, 8).join(', ') + (orphanKeys.size > 8 ? ', …' : '') + '.',
       { count: orphanKeys.size, recommendationEn: 'Compare variable definitions with the imported dataset schema.',
         recommendationId: 'Bandingkan definisi variabel dengan struktur dataset yang diimpor.' });
-    if (duplicateRows.length) addFinding(findings, 'warning', 'duplicate-cases',
+    if (duplicateCount) addFinding(findings, 'warning', 'duplicate-cases',
       'Exact duplicate records', 'Catatan duplikat identik',
-      duplicateRows.length + ' repeated row(s) were detected by exact matching across registered variables. Only the first 50 examples are retained.',
-      duplicateRows.length + ' baris berulang terdeteksi melalui pencocokan persis pada seluruh variabel terdaftar. Maksimal 50 contoh disimpan.',
-      { count: duplicateRows.length, recommendationEn: 'Verify whether repeated records represent legitimate repeated observations or accidental duplicates. Do not delete them automatically.',
+      duplicateCount + ' repeated row(s) were detected by exact matching across registered variables. Only the first 50 examples are retained.',
+      duplicateCount + ' baris berulang terdeteksi melalui pencocokan persis pada seluruh variabel terdaftar. Maksimal 50 contoh disimpan.',
+      { count: duplicateCount, recommendationEn: 'Verify whether repeated records represent legitimate repeated observations or accidental duplicates. Do not delete them automatically.',
         recommendationId: 'Pastikan apakah catatan berulang merupakan observasi yang sah atau duplikasi tidak sengaja. Sistem tidak menghapusnya otomatis.' });
     if (!actualRowIndexes.length) addFinding(findings, 'warning', 'no-observations',
       'No usable observations', 'Tidak ada observasi yang dapat digunakan',
@@ -241,16 +243,21 @@ const DataDiagnostics = (() => {
             recommendationId: 'Periksa catatan sumber dan konteks penelitian. Nilai ekstrem mungkin sah dan tidak boleh dihapus hanya karena terdeteksi.' });
       }
       const topValues = [...frequency.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, 10);
-      const isConstant = observed > 0 && distinct.size === 1;
+      const isConstant = variable.type === 'numeric'
+        ? numericValues.length > 0 && new Set(numericValues).size === 1
+        : observed > 0 && distinct.size === 1;
       const missingRate = actualRowIndexes.length ? missing / actualRowIndexes.length * 100 : 0;
+      const outlierCount = stats && stats.n >= 4
+        ? numericValueRows.filter(row => row.value < stats.lowerFence || row.value > stats.upperFence).length
+        : 0;
       const profile = {
         name, label: variable.label || name || text('(unnamed variable)', '(variabel tanpa nama)'),
         type: variable.type || 'unknown',
         measurementLevel: variable.measurementLevel || variable.measurement_level || 'unspecified',
         observations: observed, missing, systemMissing, userMissing, missingRate,
         keyMissing, distinct: distinct.size, invalidNumeric, numericStoredAsText, nonScalar,
-        constant: isConstant, numeric: stats, outliers, topValues, histogram: stats ? stats.histogram : [],
-        hasIssues: !!(missing || keyMissing || invalidNumeric || outliers.length || isConstant || nonScalar)
+        constant: isConstant, numeric: stats, outliers, outlierCount, topValues, histogram: stats ? stats.histogram : [],
+        hasIssues: !!(missing || keyMissing || invalidNumeric || outlierCount || isConstant || nonScalar)
       };
       profiles.push(profile);
 
@@ -340,8 +347,8 @@ const DataDiagnostics = (() => {
       summary: {
         rows: cases.length, observations: actualRowIndexes.length, emptyRows, malformedRows,
         variables: variables.length, missingCells: totalMissingCells, userMissingCells: totalUserMissing,
-        missingPercent, completeness: denominator ? 100 - missingPercent : 0,
-        duplicateRows: duplicateRows.length, orphanKeys: orphanKeys.size,
+        missingPercent, completeness: denominator ? 100 - missingPercent : null,
+        duplicateRows: duplicateCount, orphanKeys: orphanKeys.size,
         criticalCount, warningCount, infoCount
       },
       structure: {
@@ -379,7 +386,7 @@ const DataDiagnostics = (() => {
         median: v.numeric && v.numeric.median, q3: v.numeric && v.numeric.q3,
         max: v.numeric && v.numeric.max, mean: v.numeric && v.numeric.mean,
         standardDeviation: v.numeric && v.numeric.standardDeviation,
-        outlierCount: v.outliers.length
+        outlierCount: v.outlierCount
       }))
     };
   }
@@ -465,7 +472,7 @@ const DataDiagnostics = (() => {
       [text('Missing', 'Hilang'), profile.missing + ' · ' + percent(profile.missingRate)],
       [text('Distinct', 'Nilai unik'), profile.distinct],
       [text('Invalid numeric', 'Angka tidak valid'), profile.invalidNumeric],
-      [text('IQR outliers', 'Pencilan IQR'), profile.outliers.length]
+      [text('IQR outliers', 'Pencilan IQR'), profile.outlierCount]
     ];
     root.appendChild(el('div', { class: 'dq-detail-metrics' }, ...metrics.map(([label, value]) =>
       el('div', { class: 'dq-detail-metric' }, el('span', {}, label), el('strong', {}, String(value)))
@@ -491,8 +498,10 @@ const DataDiagnostics = (() => {
       root.appendChild(el('p', { class: 'dq-caveat' },
         text('The histogram and shape statistics are descriptive. They do not establish normality or determine whether a specific analysis assumption is satisfied.',
           'Histogram dan statistik bentuk bersifat deskriptif. Keduanya tidak membuktikan normalitas atau menentukan terpenuhinya asumsi analisis tertentu.')));
-      if (profile.outliers.length) {
+      if (profile.outlierCount) {
         root.appendChild(el('h4', { class: 'dq-subheading' }, text('Potential outlier examples', 'Contoh potensi pencilan')));
+        if (profile.outlierCount > profile.outliers.length) root.appendChild(el('p', { class: 'dq-subnote' },
+          text('Showing the first 12 of ', 'Menampilkan 12 contoh pertama dari ') + profile.outlierCount + text(' flagged values.', ' nilai yang ditandai.')));
         const list = el('div', { class: 'dq-outlier-list' });
         profile.outliers.forEach(row => list.appendChild(el('div', { class: 'dq-outlier-item' },
           el('span', {}, text('Case ', 'Kasus ') + row.caseNumber),
@@ -577,7 +586,7 @@ const DataDiagnostics = (() => {
       cards.forEach((item, index) => summary.appendChild(el('div', { class: 'dq-summary-card' + (index === 3 && s.criticalCount ? ' has-critical' : '') },
         el('span', {}, item[0]), el('strong', {}, String(item[1])), el('small', {}, item[2]))));
       if (s.emptyRows || s.userMissingCells) summary.appendChild(el('div', { class: 'dq-summary-footnote' },
-        s.emptyRows + ' ' + text('empty or placeholder rows excluded from observations', 'baris kosong atau placeholder dikecualikan dari observasi') +
+        s.emptyRows + ' ' + text('blank or all-missing rows excluded from observations', 'baris kosong atau seluruh nilainya missing yang dikecualikan dari observasi') +
         ' · ' + s.userMissingCells + ' ' + text('user-defined missing cells', 'sel dengan kode missing yang ditentukan pengguna')));
     }
     function renderFindings() {
@@ -668,7 +677,7 @@ const DataDiagnostics = (() => {
               el('td', {}, profile.observations),
               el('td', {}, profile.missing + ' (' + percent(profile.missingRate) + ')'),
               el('td', {}, profile.distinct),
-              el('td', {}, profile.outliers.length));
+              el('td', {}, profile.outlierCount));
             body.appendChild(row);
           });
           table.appendChild(body);
