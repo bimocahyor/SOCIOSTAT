@@ -22,24 +22,92 @@ const Stats = (() => {
   /* ── Sort array numerically ── */
   function sortNum(arr) { return [...arr].sort((a, b) => a - b); }
 
-  /* ── t-distribution CDF via jStat ── */
-  function tCdf(t, df) {
-    if (typeof jStat !== 'undefined') return jStat.studentt.cdf(t, df);
-    // Fallback approximation (less accurate)
-    const x = df / (df + t * t);
-    const beta = jStat ? jStat.ibeta(x, df / 2, 0.5) : regularizedIncompleteBeta(x, df / 2, 0.5);
-    return t < 0 ? beta / 2 : 1 - beta / 2;
+  /* ── Numerical special functions for dependency-free fallbacks ──
+     Lanczos log-gamma + continued fractions for regularized beta/gamma.
+     Used only when the optional jStat CDN library is unavailable.
+  ── */
+  const _MATH_EPS=3e-14, _MATH_FPMIN=1e-300;
+  const _LANCZOS=[676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+
+  function _logGamma(z){
+    if(!(z>0)||!Number.isFinite(z))return NaN;
+    if(z<0.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-_logGamma(1-z);
+    z-=1;let x=0.99999999999980993;
+    for(let i=0;i<_LANCZOS.length;i++)x+=_LANCZOS[i]/(z+i+1);
+    const t=z+_LANCZOS.length-0.5;
+    return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(x);
   }
 
-  function tPpf(p, df) {
-    if (typeof jStat !== 'undefined') return jStat.studentt.inv(p, df);
-    return 1.96; // fallback
+  function _betaCF(a,b,x){
+    const qab=a+b,qap=a+1,qam=a-1;let c=1,d=1-qab*x/qap;
+    if(Math.abs(d)<_MATH_FPMIN)d=_MATH_FPMIN;d=1/d;let h=d;
+    for(let m=1;m<=300;m++){
+      const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));
+      d=1+aa*d;if(Math.abs(d)<_MATH_FPMIN)d=_MATH_FPMIN;
+      c=1+aa/c;if(Math.abs(c)<_MATH_FPMIN)c=_MATH_FPMIN;
+      d=1/d;h*=d*c;
+      aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
+      d=1+aa*d;if(Math.abs(d)<_MATH_FPMIN)d=_MATH_FPMIN;
+      c=1+aa/c;if(Math.abs(c)<_MATH_FPMIN)c=_MATH_FPMIN;
+      d=1/d;const delta=d*c;h*=delta;
+      if(Math.abs(delta-1)<=_MATH_EPS)return h;
+    }
+    return h;
   }
 
-  /* ── Chi-square CDF ── */
-  function chi2Cdf(x, df) {
-    if (typeof jStat !== 'undefined') return jStat.chisquare.cdf(x, df);
-    return 0;
+  function regularizedIncompleteBeta(x,a,b){
+    if(!(a>0)||!(b>0)||Number.isNaN(x))return NaN;
+    if(x<=0)return 0;if(x>=1)return 1;
+    const logBt=_logGamma(a+b)-_logGamma(a)-_logGamma(b)+a*Math.log(x)+b*Math.log1p(-x);
+    const bt=Math.exp(logBt);
+    const value=x<(a+1)/(a+b+2)?bt*_betaCF(a,b,x)/a:1-bt*_betaCF(b,a,1-x)/b;
+    return Math.max(0,Math.min(1,value));
+  }
+
+  function _regularizedGammaP(a,x){
+    if(!(a>0)||x<0||Number.isNaN(x))return NaN;
+    if(x===0)return 0;if(x===Infinity)return 1;
+    const logFactor=-x+a*Math.log(x)-_logGamma(a);
+    if(x<a+1){
+      let ap=a,delta=1/a,sum=delta;
+      for(let n=1;n<=10000;n++){ap++;delta*=x/ap;sum+=delta;if(Math.abs(delta)<=Math.abs(sum)*_MATH_EPS)break;}
+      return Math.max(0,Math.min(1,sum*Math.exp(logFactor)));
+    }
+    let b=x+1-a,c=1/_MATH_FPMIN,d=1/b,h=d;
+    for(let i=1;i<=10000;i++){
+      const an=-i*(i-a);b+=2;d=an*d+b;if(Math.abs(d)<_MATH_FPMIN)d=_MATH_FPMIN;
+      c=b+an/c;if(Math.abs(c)<_MATH_FPMIN)c=_MATH_FPMIN;
+      d=1/d;const delta=d*c;h*=delta;if(Math.abs(delta-1)<=_MATH_EPS)break;
+    }
+    return Math.max(0,Math.min(1,1-Math.exp(logFactor)*h));
+  }
+
+  /* ── Student's t distribution ── */
+  function tCdf(t,df){
+    if(!(df>0)||Number.isNaN(t))return NaN;
+    if(typeof jStat!=='undefined')return jStat.studentt.cdf(t,df);
+    if(t===-Infinity)return 0;if(t===Infinity)return 1;if(t===0)return 0.5;
+    const x=df/(df+t*t),beta=regularizedIncompleteBeta(x,df/2,0.5);
+    return Math.max(0,Math.min(1,t<0?beta/2:1-beta/2));
+  }
+
+  function tPpf(p,df){
+    if(!(df>0)||Number.isNaN(p)||p<0||p>1)return NaN;
+    if(typeof jStat!=='undefined')return jStat.studentt.inv(p,df);
+    if(p===0)return -Infinity;if(p===1)return Infinity;if(p===0.5)return 0;
+    if(p<0.5)return -tPpf(1-p,df);
+    let lo=0,hi=1;while(tCdf(hi,df)<p&&hi<1e12)hi*=2;
+    if(tCdf(hi,df)<p)return Infinity;
+    for(let i=0;i<120;i++){const mid=lo+(hi-lo)/2;if(tCdf(mid,df)<p)lo=mid;else hi=mid;if(hi-lo<=1e-12*Math.max(1,mid))break;}
+    return (lo+hi)/2;
+  }
+
+  /* ── Chi-square distribution ── */
+  function chi2Cdf(x,df){
+    if(!(df>0)||Number.isNaN(x))return NaN;
+    if(typeof jStat!=='undefined')return jStat.chisquare.cdf(x,df);
+    if(x<=0)return 0;if(x===Infinity)return 1;
+    return _regularizedGammaP(df/2,x/2);
   }
 
   /* ── Normal CDF (standard) ── */
@@ -53,9 +121,12 @@ const Stats = (() => {
   }
 
   /* ── F-distribution CDF ── */
-  function fCdf(x, df1, df2) {
-    if (typeof jStat !== 'undefined') return jStat.centralF.cdf(x, df1, df2);
-    return 0;
+  function fCdf(x,df1,df2){
+    if(!(df1>0)||!(df2>0)||Number.isNaN(x))return NaN;
+    if(typeof jStat!=='undefined')return jStat.centralF.cdf(x,df1,df2);
+    if(x<=0)return 0;if(x===Infinity)return 1;
+    const z=1/(1+(df2/df1)/x);
+    return regularizedIncompleteBeta(z,df1/2,df2/2);
   }
 
   /* ── Shapiro-Wilk approximation ── */

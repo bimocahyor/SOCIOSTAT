@@ -1,146 +1,144 @@
-# SOCIOSTAT — Architecture Overview
+# SOCIOSTAT — Current Architecture
 
-## System Architecture
+This document describes the code actually served by the current GitHub Pages deployment. It distinguishes the published runtime from separate development scaffolds in this repository.
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│                        BROWSER (Client)                            │
-│                                                                    │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────────┐  │
-│  │ Project  │  │ Data     │  │ Variable │  │ Output Viewer    │  │
-│  │ Manager  │  │ View     │  │ View     │  │ (Pivot Tables,   │  │
-│  │          │  │ (Virtual │  │          │  │  Charts)         │  │
-│  │          │  │  Grid)   │  │          │  │                  │  │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────────────┘  │
-│                                                                    │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────────┐  │
-│  │ Syntax   │  │ Analysis │  │ Graph    │  │ AI Assistant     │  │
-│  │ Editor   │  │ Dialogs  │  │ Builder  │  │                  │  │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────────────┘  │
-│                                                                    │
-│                   Zustand State Management                         │
-│              React Query (server state + caching)                  │
-└───────────────────────────┬────────────────────────────────────────┘
-                            │ REST API (JSON)
-                            │ WebSocket (job progress)
-┌───────────────────────────▼────────────────────────────────────────┐
-│                     FastAPI Backend                                │
-│                                                                    │
-│  ┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐  │
-│  │ Auth       │  │ Project    │  │ Dataset    │  │ Analysis   │  │
-│  │ Router     │  │ Router     │  │ Router     │  │ Router     │  │
-│  └────────────┘  └────────────┘  └────────────┘  └────────────┘  │
-│                                                                    │
-│  ┌────────────────────────────────────────────────────────────┐   │
-│  │              Statistical Engine Layer                       │   │
-│  │                                                             │   │
-│  │  ProcedureRegistry → Validator → Compute → ResultSchema    │   │
-│  │  NumPy / Pandas / SciPy / Statsmodels / Scikit-learn       │   │
-│  └────────────────────────────────────────────────────────────┘   │
-│                                                                    │
-│  ┌────────────────────────────────────────────────────────────┐   │
-│  │              Transformation Engine                          │   │
-│  │                                                             │   │
-│  │  Compute / Recode / Filter / Weight / Split / Aggregate    │   │
-│  └────────────────────────────────────────────────────────────┘   │
-│                                                                    │
-│  ┌────────────────────────────────────────────────────────────┐   │
-│  │              Job Queue (Celery / Background Tasks)          │   │
-│  └────────────────────────────────────────────────────────────┘   │
-│                                                                    │
-│  ┌────────────────────────────────────────────────────────────┐   │
-│  │              SQLAlchemy ORM                                 │   │
-│  │              SQLite (dev) / PostgreSQL (prod)               │   │
-│  └────────────────────────────────────────────────────────────┘   │
-└────────────────────────────────────────────────────────────────────┘
+## 1. Published runtime
+
+GitHub Pages serves the repository root:
+
+```text
+index.html
+├── css/
+│   ├── tokens.css
+│   ├── layout.css
+│   ├── components.css
+│   ├── data-editor.css
+│   ├── dialogs.css
+│   └── responsive.css
+└── js/
+    ├── core-utils.js
+    ├── app-state.js
+    ├── storage-project.js
+    ├── statistics-core.js
+    ├── statistical-procedures.js
+    ├── statistics-distributions.js
+    ├── dataset-model.js
+    ├── data-type-converter.js
+    ├── data-quality.js
+    ├── analysis-eligibility.js
+    ├── data-import-export.js
+    ├── data-view.js
+    ├── variable-view.js
+    ├── student-t-ui.js
+    ├── analysis-dialogs.js
+    ├── probability-ui.js
+    ├── output-history.js
+    ├── chart-engine-export.js
+    ├── syntax-engine.js
+    ├── ai-assistant.js
+    ├── transform.js
+    ├── graph-builder.js
+    ├── i18n-settings.js
+    ├── ui-helpers.js
+    └── app-bootstrap.js
 ```
 
-## Technology Stack
+The root `index.html` loads classic JavaScript files with `defer` in an explicit dependency order. This preserves direct-file compatibility and avoids requiring a bundler just to run the published static client.
 
-### Frontend
-- **Framework**: React 18 + TypeScript 5
-- **Build Tool**: Vite 5
-- **State Management**: Zustand (client state) + TanStack Query v5 (server state)
-- **Grid / Virtualization**: TanStack Virtual v3 (data view, variable view)
-- **Routing**: React Router v6
-- **UI Components**: Custom component library (no heavy UI framework)
-- **Charts**: Recharts + D3 (custom charts)
-- **Syntax Editor**: CodeMirror 6
-- **Forms**: React Hook Form + Zod
-- **Icons**: Lucide React
+## 2. Runtime flow
 
-### Backend
-- **Framework**: FastAPI (Python 3.11+)
-- **Statistical Libraries**: NumPy, Pandas, SciPy, Statsmodels, Scikit-learn, Pingouin
-- **ORM**: SQLAlchemy 2.0 + Alembic (migrations)
-- **Auth**: python-jose (JWT) + passlib (bcrypt)
-- **File Parsing**: openpyxl, python-csv
-- **Task Queue**: FastAPI BackgroundTasks (Phase 1) → Celery (Phase 2+)
-- **Validation**: Pydantic v2
-
-### Storage
-- **Database**: SQLite (dev), PostgreSQL (prod)
-- **File Storage**: Local filesystem (dev), S3-compatible (prod)
-- **Session**: JWT stateless
-
-## Directory Structure
-
-```
-sociostat/
-├── frontend/                    # React + TypeScript
-│   ├── src/
-│   │   ├── app/                # App shell, router, providers
-│   │   ├── features/           # Feature modules
-│   │   │   ├── auth/
-│   │   │   ├── project/
-│   │   │   ├── data-editor/    # Data View + Variable View
-│   │   │   ├── transform/
-│   │   │   ├── analyze/        # Analysis dialogs
-│   │   │   ├── graphs/
-│   │   │   ├── syntax/
-│   │   │   ├── output/
-│   │   │   ├── history/
-│   │   │   └── ai-assistant/
-│   │   ├── components/         # Shared UI components
-│   │   │   ├── layout/
-│   │   │   ├── grid/           # Virtual spreadsheet
-│   │   │   ├── pivot-table/
-│   │   │   ├── charts/
-│   │   │   └── dialogs/
-│   │   ├── store/              # Zustand stores
-│   │   ├── hooks/              # Custom hooks
-│   │   ├── api/                # API client layer
-│   │   ├── types/              # TypeScript types
-│   │   └── utils/
-│   └── package.json
-│
-├── backend/                     # FastAPI + Python
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── core/               # Config, security, db
-│   │   ├── models/             # SQLAlchemy models
-│   │   ├── schemas/            # Pydantic schemas
-│   │   ├── routers/            # API endpoints
-│   │   ├── engine/             # Statistical engine
-│   │   │   ├── procedures/     # Each procedure module
-│   │   │   ├── registry.py
-│   │   │   ├── validator.py
-│   │   │   ├── assumption_checker.py
-│   │   │   └── warning_engine.py
-│   │   ├── transform/          # Transformation engine
-│   │   ├── services/           # Business logic
-│   │   └── tests/
-│   ├── alembic/
-│   └── requirements.txt
-│
-├── docs/                        # Documentation
-└── docker-compose.yml
+```text
+index.html
+   │
+   ├── CSS: design tokens → layout → components → feature styles
+   │
+   └── JavaScript: utilities → state/storage → statistics
+                    → dataset/data tools → analysis UI
+                    → charts/output/syntax/AI → bootstrap
+                                      │
+                                      ▼
+                              Browser application
+                                      │
+                     ┌────────────────┴────────────────┐
+                     ▼                                 ▼
+              IndexedDB storage                 Optional CDN libraries
+              (local browser origin)             jStat, PapaParse, XLSX,
+                                                  ECharts, jsPDF
 ```
 
-## Key Design Principles
+The current published application is primarily client-side. Project and dataset persistence uses IndexedDB in the current browser origin. It does not provide cross-device cloud synchronization by itself.
 
-1. **Separation of Concerns**: Frontend renders, backend computes. No statistics in frontend.
-2. **Typed Contracts**: Pydantic (backend) + TypeScript (frontend) with shared schema conventions.
-3. **Reproducibility**: Every analysis stores its complete execution context.
-4. **Modularity**: ProcedureRegistry pattern — adding a procedure does not require app rewrites.
-5. **Correctness First**: Statistical accuracy over performance optimization.
+## 3. Statistical execution
+
+The published JavaScript statistical path is:
+
+```text
+Analysis Dialog or Syntax
+        │
+        ▼
+ProcedureRegistry / StatProcs
+        │
+        ▼
+Stats.resolveDataset()
+        │
+        ▼
+Statistical procedure
+        │
+        ▼
+Structured result + warnings
+        │
+        ▼
+Output Viewer / History / Chart tools
+```
+
+The current published calculations live in `js/statistics-core.js` and `js/statistical-procedures.js`. Optional jStat functions are used when the CDN library is available. Dependency-free numerical fallbacks are provided for the t, Chi-square, and F distribution functions.
+
+## 4. Data lifecycle
+
+- Data View and Variable View operate on the active dataset in application state.
+- CSV/XLSX import creates dataset variables and case objects.
+- Type conversion and data-quality helpers inspect stored values and metadata.
+- Analysis procedures resolve values according to variable metadata, missing-value rules, and active filters.
+- IndexedDB persists projects and datasets for the current browser origin.
+
+Local browser storage is not a shared cloud database. Clearing browser data or changing device/origin can make locally stored projects unavailable unless they were exported.
+
+## 5. Optional dependencies
+
+The bootstrap module loads optional third-party libraries asynchronously:
+
+- jStat — distribution functions and statistical helpers
+- PapaParse — CSV parsing
+- SheetJS/XLSX — spreadsheet import/export
+- ECharts — chart rendering
+- jsPDF and AutoTable — PDF export
+
+The core interface should open even if an optional library fails. A feature requiring an unavailable dependency must report that limitation rather than return fabricated statistical values.
+
+## 6. AI assistant
+
+The browser AI assistant has a rule-based mode. Optional OpenAI/Anthropic calls are initiated directly from the browser when a user supplies a provider and API key. This is not a server-side protected-key architecture. Never commit API keys to this repository.
+
+## 7. Separate development scaffolds
+
+The repository also contains:
+
+- `backend/` — Python/FastAPI source and backend statistical procedure tests.
+- `frontend/` — a separate frontend scaffold.
+
+These folders are not referenced by the root `index.html` and are not part of the current GitHub Pages runtime. Their code and tests must not be treated as proof that the published JavaScript application has equivalent behavior.
+
+## 8. Legacy files
+
+The root `script.js` and `style.css` are retained as legacy/reference files. The current root `index.html` does not load them. `student_t_test.html` is a separate standalone page.
+
+For changes to the published website, modify the files referenced by the root `index.html`.
+
+## 9. Engineering principles
+
+1. Preserve the published entry point and relative paths.
+2. Keep dataset storage and statistical execution behavior explicit.
+3. Validate calculations against independent reference values.
+4. Never substitute fixed numbers for unavailable statistical functions.
+5. Distinguish current runtime code from experimental scaffolds.
+6. Make narrow changes with regression tests and clear failure messages.
