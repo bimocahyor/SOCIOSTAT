@@ -415,6 +415,94 @@ const StatProcs = (() => {
     const { variables: varNames, method='pearson' } = params;
     if ((varNames||[]).length < 2) return _err('correlation','INSUFFICIENT_VARS','At least 2 variables required.','','');
     const warnings=[];
+    if(method==='point_biserial'){
+      if(varNames.length!==2)return _err('correlation','INVALID_VARS','Point-biserial correlation requires exactly one binary and one numeric variable.','','Select one binary nominal variable and one numeric scale variable.');
+      const binaryName=params.binary_variable;
+      const numericName=params.numeric_variable;
+      if(!binaryName||!numericName||binaryName===numericName||
+        !varNames.includes(binaryName)||!varNames.includes(numericName)){
+        return _err('correlation','INVALID_VARS','Binary and numeric variable selections are invalid.','','Select two distinct variables and identify their roles.');
+      }
+      const binaryMeta=dataset.variables.find(variable=>variable.name===binaryName);
+      const numericMeta=dataset.variables.find(variable=>variable.name===numericName);
+      const binaryLevel=String(binaryMeta?.measurementLevel||binaryMeta?.measurement_level||'').toLowerCase();
+      const numericLevel=String(numericMeta?.measurementLevel||numericMeta?.measurement_level||'').toLowerCase();
+      if(!binaryMeta||binaryLevel!=='nominal'||!['numeric','number','integer','float'].includes(String(binaryMeta.type||'').toLowerCase())){
+        return _err('correlation','INVALID_BINARY','The binary variable must be numeric-coded nominal data for this procedure engine.','','Use a nominal variable with exactly two observed categories.');
+      }
+      if(!numericMeta||!['numeric','number','integer','float'].includes(String(numericMeta.type||'').toLowerCase())||
+        ['nominal','ordinal'].includes(numericLevel)){
+        return _err('correlation','INVALID_OUTCOME','The second variable must be numeric scale data.','','Choose a numeric scale variable, not a nominal or ordinal variable.');
+      }
+      const {data,warnings:resolverWarnings}=resolveDataset(dataset,[binaryName,numericName],params);
+      warnings.push(...resolverWarnings);
+      const rawBinary=data[binaryName]||[];
+      const rawNumeric=data[numericName]||[];
+      const levels=[];
+      const levelKeys=new Set();
+      rawBinary.forEach(value=>{
+        if(value===null||value===undefined||!Number.isFinite(Number(value))&&typeof value==='number')return;
+        const key=typeof value+':'+String(value);
+        if(!levelKeys.has(key)){levelKeys.add(key);levels.push(value);}
+      });
+      if(levels.length!==2)return _err('correlation','INVALID_BINARY_LEVELS',
+        'The selected binary variable must have exactly two observed categories after active filters and missing-value handling.',
+        'A category may be absent after filtering, or the variable may contain more than two values.',
+        'Review the filter, missing-value definitions, and observed categories.');
+      const oneValue=params.binary_one_value;
+      const sameValue=(a,b)=>typeof a===typeof b?Object.is(a,b):String(a)===String(b);
+      const oneIndex=levels.findIndex(value=>sameValue(value,oneValue));
+      if(oneIndex<0)return _err('correlation','INVALID_BINARY_CODE',
+        'The selected category for code 1 is not among the observed categories.',
+        'The selected value may not match the stored category value.',
+        'Choose one of the two observed categories for code 1.');
+      const zeroValue=levels[1-oneIndex];
+      const pairs=[];
+      for(let i=0;i<Math.min(rawBinary.length,rawNumeric.length);i++){
+        const category=rawBinary[i],score=rawNumeric[i];
+        if(category===null||category===undefined||score===null||score===undefined||
+          !Number.isFinite(Number(score)))continue;
+        pairs.push({category,score:Number(score)});
+      }
+      const group0=pairs.filter(pair=>sameValue(pair.category,zeroValue));
+      const group1=pairs.filter(pair=>sameValue(pair.category,levels[oneIndex]));
+      const n=pairs.length;
+      if(n<3)return _err('correlation','INSUFFICIENT_N',`N=${n}. Need at least 3 complete observations.`,
+        'Missing values or filters left too few usable pairs.','Review missing values, filters, and sample size.');
+      if(!group0.length||!group1.length)return _err('correlation','EMPTY_GROUP',
+        'Both binary categories need at least one complete numeric observation.','','Review missingness and filters.');
+      const coded=pairs.map(pair=>sameValue(pair.category,levels[oneIndex])?1:0);
+      const scores=pairs.map(pair=>pair.score);
+      const coefficient=pearsonR(coded,scores);
+      if(!Number.isFinite(coefficient.r)||!Number.isFinite(coefficient.p)){
+        return _err('correlation','NO_VARIATION','The binary code or numeric variable has no usable variation.','','Check the observed numeric values and both binary categories.');
+      }
+      if(group0.length<2||group1.length<2){
+        warnings.push({severity:'MEDIUM',code:'SMALL_BINARY_GROUP',
+          issue:'At least one binary category has fewer than two complete observations.',
+          why_it_matters:'The coefficient can be calculated, but the group estimate is unstable.',
+          recommended_action:'Review the group counts and avoid over-interpreting the estimate.'});
+      }
+      const matrix={},nMatrix={},pMatrix={};
+      for(const name of varNames){matrix[name]={};nMatrix[name]={};pMatrix[name]={};}
+      matrix[binaryName][binaryName]=1;matrix[numericName][numericName]=1;
+      matrix[binaryName][numericName]=coefficient.r;matrix[numericName][binaryName]=coefficient.r;
+      nMatrix[binaryName][numericName]=n;nMatrix[numericName][binaryName]=n;
+      nMatrix[binaryName][binaryName]=null;nMatrix[numericName][numericName]=null;
+      pMatrix[binaryName][numericName]=coefficient.p;pMatrix[numericName][binaryName]=coefficient.p;
+      pMatrix[binaryName][binaryName]=null;pMatrix[numericName][numericName]=null;
+      const meanOf=group=>group.reduce((sum,pair)=>sum+pair.score,0)/group.length;
+      const pointBiserial={
+        binary_variable:binaryName,numeric_variable:numericName,
+        code_0_value:zeroValue,code_1_value:levels[oneIndex],
+        code_0_n:group0.length,code_1_n:group1.length,
+        code_0_mean:meanOf(group0),code_1_mean:meanOf(group1),
+        coefficient:coefficient.r,t:coefficient.t,p:coefficient.p,n
+      };
+      const syntax=`CORRELATIONS /VARIABLES=${binaryName} ${numericName} /METHOD=POINT-BISERIAL /CODE1=${String(levels[oneIndex])}.`;
+      return {status:'complete',syntax,warnings,assumptions_checked:[],
+        result:{method,variables:varNames,correlation_matrix:matrix,n_matrix:nMatrix,p_matrix:pMatrix,point_biserial:pointBiserial}};
+    }
     const matrix={}, nMatrix={}, pMatrix={};
     for (const v1 of varNames) {
       matrix[v1]={}; nMatrix[v1]={}; pMatrix[v1]={};
