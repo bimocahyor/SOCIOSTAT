@@ -98,8 +98,8 @@ const ResearchIntelligence = (() => {
         valid, missing, distinctCount:distinct.size,
         numericValid, numericText, invalidNumeric,
         levels:[...levels.entries()].map(([key,count])=>({key,count})),
-        numericMin:numericValues.length ? Math.min(...numericValues) : null,
-        numericMax:numericValues.length ? Math.max(...numericValues) : null,
+        numericMin:numericValues.length ? numericValues.reduce((min,value)=>Math.min(min,value),Infinity) : null,
+        numericMax:numericValues.length ? numericValues.reduce((max,value)=>Math.max(max,value),-Infinity) : null,
         constant:valid>0 && distinct.size===1
       };
       return result;
@@ -174,7 +174,34 @@ const ResearchIntelligence = (() => {
         cautionEn?text(cautionEn,cautionId):null,dialog,parameters);
     const choose=(main,alts=[])=>{primary=main;alternatives=alts;};
     const requireVar=(name,role,kind)=>{
-      if (!datasetAvailable) return value.manual[role] || value[role] || null;
+      if (!datasetAvailable) {
+        const manual=value.manual||{};
+        const roleKinds={
+          'descriptive variable':manual.targetKind,
+          'X variable':manual.xKind,
+          'Y variable':manual.yKind,
+          'outcome variable':manual.outcomeKind,
+          'grouping variable':'categorical',
+          'repeated-measure variables':manual.outcomeKind,
+          'scale items':'numeric',
+          'factor variables':'numeric',
+          'clustering variables':'numeric',
+          'time-to-event variable':manual.timeKind==='date'?'date':'numeric',
+          'event indicator':manual.eventCoding==='zero_one'?'binary':'unknown',
+          'optional grouping variable':'categorical'
+        };
+        const manualKind=roleKinds[role]||manual[role]||value[role]||kind||'unknown';
+        if (!name && manualKind==='unknown') {
+          addIssue('Specify the '+role+' measurement level.','Tentukan tingkat pengukuran '+role+'.');
+          return null;
+        }
+        const syntheticName=name||role;
+        return {name:syntheticName,label:syntheticName,kind:manualKind,
+          type:manualKind==='binary'?'numeric':manualKind,
+          valid:null,missing:null,distinctCount:role==='grouping variable'
+            ?(manual.groupCount==='two'?2:manual.groupCount==='threeplus'?3:null):null,
+          numericValid:null,numericText:0,invalidNumeric:0,constant:false,levels:[]};
+      }
       const selected=getVariable(profile,name);
       if (!name) { addIssue('Select the '+role+' variable.','Pilih variabel '+role+'.'); return null; }
       if (!selected) { addIssue('The selected '+role+' variable is not available in this dataset.','Variabel '+role+' yang dipilih tidak tersedia dalam dataset.'); return null; }
@@ -205,9 +232,20 @@ const ResearchIntelligence = (() => {
     };
     const getKind=(profileVariable,manualKind)=>profileVariable?profileVariable.kind:manualKind||'unknown';
     const requireMultiple=(names,role,min,kind)=>{
-      const unique=[...new Set((names||[]).filter(Boolean))];
+      let unique=[...new Set((names||[]).filter(Boolean))];
+      if(!datasetAvailable&&unique.length<min){
+        const manual=value.manual||{};
+        const countKey=role==='scale items'?'itemCount':
+          role==='factor variables'||role==='clustering variables'?'variableCount':
+          role==='predictors'?'predictorCount':
+          role==='repeated-measure variables'?'measurementCount':null;
+        const count=countKey?Number(manual[countKey]||0):0;
+        if(Number.isInteger(count)&&count>=min&&count<=100){
+          unique=Array.from({length:count},(_,index)=>role+' '+(index+1));
+        }
+      }
       if(unique.length<min){
-        addIssue('Select at least '+min+' '+role+'.','Pilih minimal '+min+' '+role+'.');
+        addIssue('Select or specify at least '+min+' '+role+'.','Pilih atau tentukan minimal '+min+' '+role+'.');
         return [];
       }
       const result=unique.map(name=>requireVar(name,role,kind)).filter(Boolean);
@@ -258,7 +296,7 @@ const ResearchIntelligence = (() => {
       let y=requireVar(value.variables.y,'Y variable');
       if (x && y) {
         if(x.name===y.name) addIssue('Choose two different variables.','Pilih dua variabel yang berbeda.');
-        else if(x.kind==='categorical'&&y.kind==='categorical'){
+        else if(['categorical','binary'].includes(x.kind)&&['categorical','binary'].includes(y.kind)){
           primary=make('crosstabs','Crosstabs + Chi-Square','Tabulasi Silang + Chi-Square',
             'Examines association between two categorical variables using a contingency table.',
             'Memeriksa asosiasi antara dua variabel kategorik menggunakan tabel kontingensi.',
@@ -309,13 +347,13 @@ const ResearchIntelligence = (() => {
       const design=value.comparisonDesign || 'independent';
       const outcomeKind=datasetAvailable
         ? (getVariable(profile,value.variables.outcome)?.kind || value.outcomeKind)
-        : value.outcomeKind;
+        : (value.manual.outcomeKind || value.outcomeKind);
       if(design==='independent'){
         const y=requireVar(value.variables.outcome,'outcome variable');
         const group=requireVar(value.variables.group,'grouping variable');
         if(y&&group){
           if(y.name===group.name) addIssue('The outcome and grouping variables must be different.','Variabel hasil dan variabel kelompok harus berbeda.');
-          else if(y.kind==='categorical'||y.kind==='ordinal'){
+          else if(y.kind==='categorical'||y.kind==='ordinal'||y.kind==='binary'){
             if(group.kind!=='categorical'&&group.kind!=='ordinal') addIssue(
               'A categorical or ordinal outcome can only be cross-tabulated with a categorical grouping variable in the current procedure catalogue.',
               'Variabel hasil kategorik atau ordinal hanya dapat ditabulasi silang dengan variabel kelompok kategorik pada katalog prosedur saat ini.'
@@ -496,10 +534,10 @@ const ResearchIntelligence = (() => {
             'Perbandingan ini tidak mengendalikan kovariat tambahan. Ini bukan pengganti model multivariabel apabila pengendalian perancu diperlukan.',
             'openIndepT',{outcome:y.name,group:predictors[0].name});
           complete([y.name,predictors[0].name],[y.name]);
-        } else if(y.kind==='binary' || (y.kind==='numeric'&&y.distinctCount===2)){
+        } else if(y.kind==='binary' || (y.type==='numeric'&&y.distinctCount===2)){
           const binaryOk=datasetAvailable
             ? y.numericValid===y.valid && y.distinctCount===2
-            : value.outcomeKind==='binary';
+            : value.manual.outcomeKind==='binary' || value.outcomeKind==='binary';
           if(!binaryOk) addIssue(
             'The selected Y variable is not demonstrably binary. Recode it to two numeric categories (usually 0/1) and verify event coding before logistic regression.',
             'Variabel Y terpilih belum terbukti biner. Kodekan menjadi dua kategori numerik (biasanya 0/1) dan pastikan pengodean kejadian sebelum regresi logistik.'
@@ -603,7 +641,8 @@ const ResearchIntelligence = (() => {
           eventValid=eventValues.size===2&&eventValues.has(0)&&eventValues.has(1);
           if(!eventValid)addIssue('The event indicator must contain exactly two numeric values coded 0 (censored) and 1 (event).','Indikator kejadian harus memiliki tepat dua nilai numerik dengan kode 0 (tersensor) dan 1 (kejadian).');
         }
-        if(event.kind!=='numeric'&&event.kind!=='categorical')addIssue('The event indicator type is not supported.','Tipe indikator kejadian tidak didukung.');
+        if(!datasetAvailable)eventValid=value.manual.eventCoding==='zero_one';
+        if(event.kind!=='numeric'&&event.kind!=='categorical'&&event.kind!=='binary')addIssue('The event indicator type is not supported.','Tipe indikator kejadian tidak didukung.');
         if(time.numericMin!=null&&time.numericMin<0)addIssue('The time-to-event variable contains negative values. Verify time units and coding.','Variabel waktu-ke-kejadian memiliki nilai negatif. Periksa satuan waktu dan pengodeannya.');
         if(eventValid){
           primary=make('kaplan_meier','Kaplan–Meier Survival Analysis','Analisis Survival Kaplan–Meier',

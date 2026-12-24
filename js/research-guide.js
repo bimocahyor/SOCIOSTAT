@@ -60,6 +60,16 @@ const ResearchGuide = (() => {
     overlay.appendChild(box);
     return {body,footer};
   }
+  function setFormPath(path,value){
+    const parts=String(path).split('.');
+    let target=form;
+    for(let index=0;index<parts.length-1;index++){
+      if(!target[parts[index]]||typeof target[parts[index]]!=='object')target[parts[index]]={};
+      target=target[parts[index]];
+    }
+    target[parts[parts.length-1]]=value;
+  }
+
   function section(title,description){
     return el('section',{class:'advisor-form-section'},
       el('div',{class:'advisor-form-section-heading'},
@@ -77,8 +87,9 @@ const ResearchGuide = (() => {
     });
     select.value=selected||'';
     select.addEventListener('change',()=>{
-      form[key]=select.value;
+      setFormPath(key,select.value);
       assessment=null;
+      if(['goal','comparisonDesign','effectAim','causalDesign'].includes(key))renderDesign();
     });
     wrap.appendChild(select);
     parent.appendChild(wrap);
@@ -90,7 +101,7 @@ const ResearchGuide = (() => {
     if(opts.help)wrap.appendChild(el('small',{class:'advisor-field-help'},opts.help));
     const input=el('input',{class:'advisor-input',type:opts.type||'text',min:opts.min,step:opts.step||'any',placeholder:opts.placeholder||''});
     input.value=defaultValue==null?'':String(defaultValue);
-    input.addEventListener('input',()=>{form[key]=input.value;assessment=null;});
+    input.addEventListener('input',()=>{setFormPath(key,input.value);assessment=null;});
     wrap.appendChild(input);
     parent.appendChild(wrap);
     return input;
@@ -123,7 +134,7 @@ const ResearchGuide = (() => {
         const index=current.indexOf(option.value);
         if(checkbox.checked&&index===-1)current.push(option.value);
         else if(!checkbox.checked&&index!==-1)current.splice(index,1);
-        form.variables[key]=current.slice();
+        setFormPath('variables.'+key,current.slice());
         count.textContent=current.length+' '+t('selected','dipilih')+' · '+t('minimum','minimal')+' '+minCount;
         assessment=null;
       });
@@ -282,7 +293,7 @@ const ResearchGuide = (() => {
           t('Choose variables from the same participants or matched units.','Pilih variabel dari peserta atau unit yang sama/berpasangan.'));
         else{
           addManualKind(part,'outcomeKind',t('Measurement level','Tingkat pengukuran'),form.outcomeKind,true);
-          addInput(part,'measurementCount',t('Number of measurements','Jumlah pengukuran'),form.manual.measurementCount|| (form.comparisonDesign==='paired'?2:3),{type:'number',min:2});
+          addInput(part,'manual.measurementCount',t('Number of measurements','Jumlah pengukuran'),form.manual.measurementCount|| (form.comparisonDesign==='paired'?2:3),{type:'number',min:2});
           addSelect(part,'distribution',t('Distribution of paired differences','Distribusi selisih pengukuran'),[
             {value:'parametric',en:'Roughly symmetric',id:'Kurang lebih simetris'},
             {value:'ordinal_or_skewed',en:'Ordinal or strongly skewed',id:'Ordinal atau sangat menceng'},
@@ -307,7 +318,7 @@ const ResearchGuide = (() => {
       }else{
         addManualKind(part,'outcomeKind',t('Measurement level of Y','Tingkat pengukuran Y'),form.outcomeKind,true);
         addManualKind(part,'predictorKind',t('Measurement level of X','Tingkat pengukuran X'),form.predictorKind,true);
-        addInput(part,'predictorCount',t('Number of predictors','Jumlah prediktor'),form.manual.predictorCount||1,{type:'number',min:1});
+        addInput(part,'manual.predictorCount',t('Number of predictors','Jumlah prediktor'),form.manual.predictorCount||1,{type:'number',min:1});
       }
       addSelect(part,'effectAim',t('What is the aim of the model?','Apa tujuan model?'),[
         {value:'association',en:'Estimate an adjusted association',id:'Mengestimasi hubungan terkontrol'},
@@ -335,10 +346,10 @@ const ResearchGuide = (() => {
       if(profile.available)addVariablePicker(part,'items',t('Variables','Variabel'),profile,
         variable=>variable.kind==='numeric',form.variables.items,min);
       else{
-        addInput(part,'variableCount',t('Number of numeric variables','Jumlah variabel numerik'),form.manual.variableCount||min,{type:'number',min});
-        if(form.goal==='factor'||form.goal==='cluster')addInput(part,'sampleSize',t('Approximate sample size','Perkiraan ukuran sampel'),form.manual.sampleSize||'',{type:'number',min:1});
+        addInput(part,'manual.'+(form.goal==='reliability'?'itemCount':'variableCount'),t('Number of numeric variables','Jumlah variabel numerik'),form.manual.variableCount||min,{type:'number',min});
+        if(form.goal==='factor'||form.goal==='cluster')addInput(part,'manual.sampleSize',t('Approximate sample size','Perkiraan ukuran sampel'),form.manual.sampleSize||'',{type:'number',min:1});
       }
-      if(form.goal==='cluster')addInput(part,'clusterCount',t('Number of clusters (k)','Jumlah klaster (k)'),form.manual.clusterCount||3,{type:'number',min:2});
+      if(form.goal==='cluster')addInput(part,'manual.clusterCount',t('Number of clusters (k)','Jumlah klaster (k)'),form.manual.clusterCount||3,{type:'number',min:2});
       ui.body.appendChild(part);
     }
 
