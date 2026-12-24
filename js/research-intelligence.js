@@ -366,7 +366,7 @@ const ResearchIntelligence = (() => {
         const group=requireVar(value.variables.group,'grouping variable');
         if(y&&group){
           if(y.name===group.name) addIssue('The outcome and grouping variables must be different.','Variabel hasil dan variabel kelompok harus berbeda.');
-          else if(y.kind==='categorical'||y.kind==='ordinal'||y.kind==='binary'){
+          else if(y.kind==='categorical'||y.kind==='binary'){
             if(group.kind!=='categorical'&&group.kind!=='ordinal') addIssue(
               'A categorical or ordinal outcome can only be cross-tabulated with a categorical grouping variable in the current procedure catalogue.',
               'Variabel hasil kategorik atau ordinal hanya dapat ditabulasi silang dengan variabel kelompok kategorik pada katalog prosedur saat ini.'
@@ -380,7 +380,7 @@ const ResearchIntelligence = (() => {
                 'openCrosstabs',{row_variable:y.name,column_variable:group.name});
               complete([y.name,group.name],[]);
             }
-          } else if(y.kind==='numeric' && (group.kind==='categorical'||group.kind==='ordinal')){
+          } else if((y.kind==='numeric'||y.kind==='ordinal') && (group.kind==='categorical'||group.kind==='ordinal')){
             const observedLevels=group.distinctCount;
             groupCount=observedLevels;
             const expected=value.groupCount==='two'?2:value.groupCount==='threeplus'?3:null;
@@ -395,7 +395,7 @@ const ResearchIntelligence = (() => {
             const useTwo=expected===2 || (expected===null&&observedLevels===2);
             const useMany=expected===3 || (expected===null&&observedLevels>=3);
             if(!useTwo&&!useMany) addIssue('Confirm whether the comparison has exactly two or at least three independent groups.','Pastikan apakah perbandingan memiliki tepat dua atau minimal tiga kelompok independen.');
-            else if(value.distribution==='ordinal_or_skewed'){
+            else if(y.kind==='ordinal'||value.distribution==='ordinal_or_skewed'){
               primary=useTwo
                 ?make('mannwhitney','Mann–Whitney U','Mann–Whitney U',
                   'Compares the rank distributions of a numeric or ordinal outcome across two independent groups.',
@@ -422,7 +422,7 @@ const ResearchIntelligence = (() => {
                   'Review residual behavior and variance assumptions. A significant omnibus result needs suitable post-hoc comparisons.',
                   'Tinjau perilaku residual dan asumsi varians. Hasil omnibus yang signifikan membutuhkan uji lanjut yang sesuai.',
                   'openOneWayANOVA',{outcome:y.name,group:group.name});
-              choose(primary,[parametric]);
+              choose(primary,y.kind==='ordinal'?[]:[parametric]);
             } else {
               primary=useTwo
                 ?make('independent_t','Independent-Samples T-Test','Uji t Dua Sampel Independen',
@@ -469,7 +469,7 @@ const ResearchIntelligence = (() => {
           if(invalid.length) addIssue('Paired/repeated numeric comparisons require numeric or ordinal measurements.','Perbandingan berpasangan/berulang memerlukan pengukuran numerik atau ordinal.');
           else if(design==='paired'&&measurements.length!==2) addIssue('Paired comparisons require exactly two measurements.','Perbandingan berpasangan memerlukan tepat dua pengukuran.');
           else if(design==='repeated'&&measurements.length<3) addIssue('Friedman requires at least three repeated measurements.','Friedman memerlukan minimal tiga pengukuran berulang.');
-          else if(design==='paired'&&value.distribution==='ordinal_or_skewed'){
+          else if(design==='paired'&&(measurements.some(variable=>variable.kind==='ordinal')||value.distribution==='ordinal_or_skewed')){
             primary=make('wilcoxon','Wilcoxon Signed-Rank','Wilcoxon Signed-Rank',
               'Compares two related measurements using paired ranks.',
               'Membandingkan dua pengukuran yang berhubungan menggunakan peringkat berpasangan.',
@@ -589,33 +589,39 @@ const ResearchIntelligence = (() => {
     }
 
     if(value.goal==='reliability'){
-      const items=requireMultiple(value.variables.items,'scale items',2,'numeric');
+      const items=requireMultiple(value.variables.items,'scale items',2);
       if(items.length>=2){
-        primary=make('reliability','Reliability Analysis (Cronbach’s Alpha)','Uji Reliabilitas (Cronbach Alpha)',
+        if(items.some(item=>item.type!=='numeric')) addIssue('Reliability items must be numeric-coded scores.','Butir reliabilitas harus berupa skor yang dikodekan secara numerik.');
+        const ordinalItems=items.filter(item=>item.kind==='ordinal');
+        if(ordinalItems.length) addCaution('Ordinal/Likert items are treated as numeric scores by the current alpha procedure. An ordinal reliability method is not implemented.','Butir ordinal/Likert diperlakukan sebagai skor numerik oleh prosedur alpha saat ini. Metode reliabilitas ordinal belum tersedia.');
+        if(items.every(item=>item.type==='numeric')) primary=make('reliability','Reliability Analysis (Cronbach’s Alpha)','Uji Reliabilitas (Cronbach Alpha)',
           'Estimates internal consistency across selected numeric scale items.',
           'Mengestimasi konsistensi internal antarbutir skala numerik yang dipilih.',
           'Reverse-code negatively keyed items first. Alpha does not prove validity, unidimensionality, or test–retest reliability.',
           'Balik skor butir negatif terlebih dahulu. Alpha tidak membuktikan validitas, unidimensionalitas, atau reliabilitas test–retest.',
           'openReliability',{items:items.map(variable=>variable.name)});
-        complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
+        if(items.every(item=>item.type==='numeric')) complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
       }
     }
 
     if(value.goal==='factor'){
-      const items=requireMultiple(value.variables.items,'factor variables',3,'numeric');
+      const items=requireMultiple(value.variables.items,'factor variables',3);
       if(items.length>=3){
         const n=datasetAvailable?getCompleteCaseCount(dataset,items.map(variable=>variable.name),items.map(variable=>variable.name)):Number(value.manual.sampleSize)||null;
         if(n!=null&&n<items.length+3)addCaution(
           'The built-in factor procedure will flag very small samples when N < number of variables + 3. This is only a minimal implementation check, not a full sample-adequacy rule.',
           'Prosedur faktor bawaan menandai sampel yang sangat kecil ketika N < jumlah variabel + 3. Ini hanya pemeriksaan minimum implementasi, bukan aturan lengkap kecukupan sampel.'
         );
-        primary=make('factor_analysis','Exploratory Factor Analysis','Analisis Faktor Eksploratori',
+        if(items.some(item=>item.type!=='numeric')) addIssue('Factor-analysis indicators must be numeric-coded.','Indikator analisis faktor harus dikodekan secara numerik.');
+        const ordinalItems=items.filter(item=>item.kind==='ordinal');
+        if(ordinalItems.length) addCaution('The current factor procedure uses numeric correlations. Ordinal/polychoric factor analysis is not implemented; interpret Likert-coded indicators with care.','Prosedur faktor saat ini menggunakan korelasi numerik. Analisis faktor ordinal/polychoric belum tersedia; tafsirkan indikator Likert dengan hati-hati.');
+        if(items.every(item=>item.type==='numeric')) primary=make('factor_analysis','Exploratory Factor Analysis','Analisis Faktor Eksploratori',
           'Explores whether correlations among several measured items can be represented by fewer latent dimensions.',
           'Mengeksplorasi apakah korelasi antarbutir dapat diringkas menjadi sejumlah dimensi laten.',
           'Inspect KMO, Bartlett, communalities, factor retention, loading patterns, and theoretical meaning. PCA and common-factor analysis answer different questions.',
           'Periksa KMO, Bartlett, komunalitas, jumlah faktor, pola loading, dan makna teoretis. PCA dan common-factor analysis menjawab pertanyaan yang berbeda.',
           'openFactorAnalysis',{variables:items.map(variable=>variable.name),extraction:'paf'});
-        complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
+        if(items.every(item=>item.type==='numeric')) complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
       }
     }
 
