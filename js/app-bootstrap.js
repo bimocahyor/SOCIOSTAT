@@ -204,8 +204,15 @@ const App = (() => {
       });
     }
 
+    const formulaButton = el('button', {
+      type: 'button',
+      class: 'workflow-tool' + (_currentModule === 'formulas' ? ' active' : ''),
+      onclick: () => navigate('formulas')
+    }, isId ? 'Rumus & Kalkulator' : 'Formula Calculator');
+
     ribbon.append(homeButton, stepNav);
     if (hasData) {
+      ribbon.append(tools, formulaButton);
       const cases = (typeof AnalysisEligibility !== 'undefined')
         ? AnalysisEligibility.getActualCaseCount(ds)
         : ds.cases.length;
@@ -214,13 +221,18 @@ const App = (() => {
         el('span', { class: 'workflow-dataset-name', title: ds.name }, ds.name || 'Dataset'),
         el('span', { class: 'workflow-dataset-count' }, cases + ' ' + (isId ? 'kasus' : 'cases') + ' · ' + ds.variables.length + ' ' + (isId ? 'variabel' : 'variables'))
       );
-      ribbon.append(tools, meta);
+      ribbon.append(meta);
+    } else {
+      ribbon.append(formulaButton);
     }
   }
 
   function updateNavigation() {
     const hasData = _hasUsableDataset();
     document.body.classList.toggle('has-dataset', hasData);
+    document.body.dataset.appMode = _appMode;
+    document.body.classList.toggle('mode-simple', _appMode === 'simple');
+    document.body.classList.toggle('mode-pro', _appMode === 'pro');
     document.body.classList.toggle('home-mode', _currentModule === 'home');
     document.body.classList.toggle('workspace-active', _currentModule !== 'home');
     _renderWorkspaceRibbon(hasData);
@@ -254,9 +266,11 @@ const App = (() => {
       // Mode toggle
       el('div', { class: 'topbar-mode-toggle', id: 'mode-toggle' },
         el('button', { class: `mode-btn${_appMode === 'simple' ? ' active' : ''}`, id: 'mode-btn-simple',
-          onclick: () => setMode('simple'), title: 'Simple Mode — guided, explanations shown' }, '🎓 Simple'),
+          type:'button', 'aria-pressed':_appMode==='simple'?'true':'false',
+          onclick: () => setMode('simple'), title: 'Simple: guided steps, core procedures and learning support' }, '🎓 Simple'),
         el('button', { class: `mode-btn${_appMode === 'pro' ? ' active' : ''}`, id: 'mode-btn-pro',
-          onclick: () => setMode('pro'), title: 'Pro Mode — full controls, advanced features' }, '⚡ Pro')
+          type:'button', 'aria-pressed':_appMode==='pro'?'true':'false',
+          onclick: () => setMode('pro'), title: 'Pro: complete procedures, advanced controls and syntax' }, '⚡ Pro')
       ),
       el('div', { class: 'topbar-lang', id: 'topbar-lang' },
         el('button', { class: `lang-btn-mini${I18N.getLang()==='id'?' active':''}`, id: 'lang-btn-id',
@@ -369,6 +383,7 @@ const App = (() => {
       case 'ai':        AIAssistant.init(workspace); AIAssistant.render(); break;
       case 'settings':  renderSettings(workspace); break;
       case 'help':      renderHelpModule(workspace); break;
+      case 'formulas':  FormulaCalculator.render(workspace); break;
     }
     updateStatusBar();
   }
@@ -430,9 +445,18 @@ const App = (() => {
     // Update buttons
     const bs = document.getElementById('mode-btn-simple');
     const bp = document.getElementById('mode-btn-pro');
-    if (bs) bs.classList.toggle('active', mode === 'simple');
-    if (bp) bp.classList.toggle('active', mode === 'pro');
-    notify(`Switched to ${mode === 'simple' ? '🎓 Simple' : '⚡ Pro'} mode`, 'info');
+    if (bs) {
+      bs.classList.toggle('active', mode === 'simple');
+      bs.setAttribute('aria-pressed', mode === 'simple' ? 'true' : 'false');
+    }
+    if (bp) {
+      bp.classList.toggle('active', mode === 'pro');
+      bp.setAttribute('aria-pressed', mode === 'pro' ? 'true' : 'false');
+    }
+    updateNavigation();
+    notify(mode === 'simple'
+      ? 'Simple Mode aktif: panduan penelitian dan prosedur inti ditampilkan.'
+      : 'Pro Mode aktif: seluruh prosedur dan pencarian lanjutan tersedia.', 'info');
     // Re-render current module
     navigate(_currentModule);
   }
@@ -639,7 +663,7 @@ const App = (() => {
       });
       qBox.appendChild(chips);
       qBox.appendChild(el('p', { style: { fontSize:'11px', color:'var(--text-muted)', marginTop:'10px' } },
-        'Or browse all procedures below. Switch to ⚡ Pro mode for direct access without guidance.'));
+        'Simple Mode menampilkan prosedur inti. Gunakan Pro Mode untuk membuka metode lanjutan dan pencarian langsung.'));
       wrap.appendChild(qBox);
     }
 
@@ -700,7 +724,18 @@ const App = (() => {
       ]),
       all: null
     };
-    let selectedDomain = 'social';
+    let selectedDomain = _appMode === 'simple' ? 'social' : 'all';
+    let procedureSearch = '';
+
+    if (_appMode === 'pro') {
+      const searchBox = el('div', { class:'pro-procedure-search' },
+        el('label', {}, 'Cari prosedur'),
+        el('input', { type:'search', placeholder:'Contoh: regresi, korelasi, reliability…', 'aria-label':'Cari prosedur analisis' })
+      );
+      const searchInput = searchBox.querySelector('input');
+      searchInput.addEventListener('input', () => { procedureSearch = searchInput.value.trim().toLowerCase(); renderDomainCatalog(); });
+      wrap.appendChild(searchBox);
+    }
 
     const domainIntro = el('div', { class: 'recommendation-intro' });
     const domainTabs = el('div', { class: 'recommendation-tabs', role: 'tablist', 'aria-label': 'Analysis recommendations' });
@@ -721,7 +756,21 @@ const App = (() => {
       );
       domainContent.innerHTML = '';
 
-      const sections = CATALOG.filter(section => !domainSections[selectedDomain] || domainSections[selectedDomain].has(section.title));
+      const sections = CATALOG
+        .filter(section => !domainSections[selectedDomain] || domainSections[selectedDomain].has(section.title))
+        .map(section => {
+          let items = section.items.slice();
+          if (_appMode === 'simple') items = items.filter(item => item.badge !== 'advanced');
+          if (_appMode === 'pro' && procedureSearch) {
+            items = items.filter(item => (section.title + ' ' + item.label + ' ' + item.desc).toLowerCase().includes(procedureSearch));
+          }
+          return { title: section.title, items };
+        })
+        .filter(section => section.items.length);
+      if (!sections.length) {
+        domainContent.appendChild(el('div', { class:'formula-empty' }, 'Tidak ada prosedur yang cocok. Coba kata kunci lain atau pilih Semua Prosedur.'));
+        return;
+      }
       sections.forEach(sec => {
         domainContent.appendChild(el('div', { class: 'analyze-section-header' }, sec.title));
         const grid = el('div', { class: 'analyze-grid' });
@@ -759,6 +808,12 @@ const App = (() => {
       domainTabs.appendChild(tab);
     });
 
+    if (_appMode === 'simple') {
+      const guideNote = el('div', { class:'simple-mode-footnote' },
+        'Simple menampilkan prosedur inti dan panduan pemilihan metode. Beralih ke Pro untuk membuka seluruh prosedur lanjutan dan pencarian langsung.'
+      );
+      wrap.append(guideNote);
+    }
     wrap.append(domainTabs, domainIntro, domainContent);
     renderDomainCatalog();
 
@@ -801,6 +856,17 @@ const App = (() => {
     });
     inner.appendChild(actions);
 
+    const learningSection = el('section', { class: 'home-learning-section' });
+    learningSection.appendChild(el('div', { class: 'home-learning-card' },
+      el('div', { class: 'home-learning-icon' }, 'ƒx'),
+      el('div', { class: 'home-learning-copy' },
+        el('div', { class: 'home-overline' }, 'STATISTICS LEARNING TOOLS'),
+        el('h2', {}, 'Rumus & Kalkulator Statistik'),
+        el('p', {}, 'Pelajari rumus statistika sosial, masukkan angka, lihat langkah perhitungan, dan pahami kapan metode tersebut tepat digunakan.')
+      ),
+      el('button', { type:'button', class:'home-learning-button', onclick:()=>navigate('formulas') }, 'Buka kalkulator →')
+    ));
+
     const projectSection = el('section', { class: 'home-project-section' });
     projectSection.appendChild(el('div', { class: 'home-section-heading' },
       el('div', {},
@@ -813,7 +879,7 @@ const App = (() => {
       el('div', { class: 'home-project-loading' }, 'Memuat daftar proyek…')
     );
     projectSection.appendChild(recentArea);
-    inner.appendChild(projectSection);
+    inner.append(learningSection, projectSection);
 
     screen.appendChild(inner);
     ws.appendChild(screen);
