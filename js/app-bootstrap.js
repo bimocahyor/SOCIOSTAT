@@ -29,6 +29,7 @@ const App = (() => {
 
   function init() {
     renderShell();
+    if (typeof Project !== 'undefined' && Project.init) Project.init();
     navigate('home');
     // Show onboarding on first ever visit
     if (!localStorage.getItem('sociostat_toured')) {
@@ -283,9 +284,10 @@ const App = (() => {
       ),
       el('div', { class: 'topbar-actions' },
         el('button', { class: 'btn btn-sm', onclick: () => Project.newProject() }, '+ New'),
-        el('button', { class: 'btn btn-sm', onclick: () => Project.saveProject() }, '💾 Save'),
+        el('button', { class: 'btn btn-sm', id: 'topbar-save-button', onclick: () => Project.saveProject() }, '💾 Save'),
         el('button', { class: 'btn btn-sm', onclick: () => openImportFile() }, '📥 Import'),
-        el('button', { class: 'btn btn-sm', onclick: () => Project.exportProject() }, '📤 Export')
+        el('button', { class: 'btn btn-sm', onclick: () => Project.exportProject() }, '📤 Export'),
+        el('span', { class: 'topbar-save-status', id: 'topbar-save-status', 'aria-live': 'polite' }, I18N.getLang() === 'id' ? 'Tersimpan lokal' : 'Saved locally')
       )
     );
 
@@ -935,6 +937,37 @@ const App = (() => {
     });
     inner.appendChild(actions);
 
+    const recoveryArea = el('section', { class: 'home-recovery-section', id: 'home-recovery-area' });
+    Project.getRecoveryCandidates().then(candidates => {
+      if (!recoveryArea.isConnected || !candidates.length) return;
+      recoveryArea.appendChild(el('div', { class:'home-recovery-heading' },
+        el('strong', {}, isId ? 'Draf yang belum selesai' : 'Unfinished recovery drafts'),
+        el('span', {}, isId ? 'SOCIOSTAT menemukan perubahan yang belum masuk ke versi proyek terakhir.' : 'SOCIOSTAT found changes not included in the last saved project version.')
+      ));
+      candidates.forEach(candidate => {
+        const card = el('article', { class:'home-recovery-card' },
+          el('div', { class:'home-recovery-copy' },
+            el('strong', {}, candidate.projectName),
+            el('small', {}, (isId ? 'Draf pemulihan · ' : 'Recovery draft · ') + (candidate.capturedAt ? fmtDate(candidate.capturedAt) : '—'))
+          ),
+          el('div', { class:'home-recovery-actions' },
+            el('button', { type:'button', class:'home-recovery-restore', onclick:async () => {
+              try { await Project.restoreRecovery(candidate.projectId); }
+              catch(error) { notify((isId?'Pemulihan gagal: ':'Recovery failed: ')+error.message,'error'); }
+            }}, isId ? 'Pulihkan' : 'Restore'),
+            el('button', { type:'button', class:'home-recovery-discard', onclick:async () => {
+              if (!confirm(isId ? 'Buang draf pemulihan ini? Proyek tersimpan tidak akan berubah.' : 'Discard this recovery draft? The saved project will remain unchanged.')) return;
+              await Project.discardRecovery(candidate.projectId);
+              card.remove();
+              if (!recoveryArea.querySelector('.home-recovery-card')) recoveryArea.remove();
+            }}, isId ? 'Buang draf' : 'Discard')
+          )
+        );
+        recoveryArea.appendChild(card);
+      });
+      inner.insertBefore(recoveryArea, learningSection);
+    }).catch(error => console.warn('[SOCIOSTAT] Recovery check failed:', error));
+
     const learningSection = el('section', { class: 'home-learning-section' });
     learningSection.appendChild(el('div', { class: 'home-learning-card' },
       el('div', { class: 'home-learning-icon' }, 'ƒx'),
@@ -1067,36 +1100,120 @@ const App = (() => {
     langSec.appendChild(langToggle);
     wrap.appendChild(langSec);
 
-    // Storage manager
-    const storageSec = el('div', { class: 'settings-section', id: 'storage-section' },
-      el('h4', {}, I18N.t('storageLabel')),
-      el('p', { class: 'muted small' }, 'Loading storage info...')
-    );
-    wrap.appendChild(storageSec);
-    DB.listProjects().then(projects => {
-      storageSec.innerHTML = '';
-      storageSec.appendChild(el('h4', {}, I18N.t('storageLabel')));
-      const totalDatasets = projects.reduce((s, p) => s + (p.datasets || []).length, 0);
-      const totalOutputs = projects.reduce((s, p) => s + (p.outputs || []).length, 0);
-      const stats = el('div', { class: 'storage-stats' });
-      [
-        [I18N.t('storageProjects'), projects.length],
-        [I18N.t('storageDatasets'), totalDatasets],
-        ['Outputs', totalOutputs],
-      ].forEach(([label, val]) => {
-        stats.appendChild(el('div', { class: 'storage-stat' },
-          el('div', { class: 'storage-stat-num' }, String(val)),
-          el('div', { class: 'storage-stat-label' }, label)
-        ));
-      });
-      storageSec.appendChild(stats);
-      storageSec.appendChild(el('div', { class: 'form-row', style: { marginTop: '12px' } },
-        el('button', { class: 'btn btn-sm btn-danger', onclick: async () => {
+    // Storage Manager — local storage, persistence and restore points.
+    const storageSec = el('div', { class:'settings-section storage-manager', id:'storage-section' },
+      el('h4', {}, I18N.getLang()==='id' ? 'Penyimpanan & Cadangan Lokal' : 'Local Storage & Backups'),
+      el('p', { class:'muted small' }, I18N.getLang()==='id'
+        ? 'Proyek disimpan di browser perangkat ini. Unduh cadangan berkala untuk memindahkan atau mengamankan pekerjaan.'
+        : 'Projects are stored in this browser on this device. Download backups regularly to move or protect your work.'),
+      el('div', { class:'storage-stats', id:'storage-stats' }),
+      el('div', { class:'storage-quota-panel', id:'storage-quota-panel' },
+        el('span', {}, I18N.getLang()==='id' ? 'Memeriksa kapasitas penyimpanan…' : 'Checking storage capacity…')
+      ),
+      el('div', { class:'storage-actions' },
+        el('button', { class:'btn btn-sm btn-secondary', type:'button', onclick:async () => {
+          try { await Project.exportAllProjects(); }
+          catch(error) { notify((I18N.getLang()==='id'?'Cadangan gagal: ':'Backup failed: ')+error.message,'error'); }
+        }}, I18N.getLang()==='id' ? 'Unduh semua proyek' : 'Download all projects'),
+        el('button', { class:'btn btn-sm btn-secondary', type:'button', onclick:() => openProjectImport() },
+          I18N.getLang()==='id' ? 'Pulihkan dari file' : 'Restore from file'),
+        el('button', { class:'btn btn-sm btn-secondary', type:'button', onclick:async () => {
+          try {
+            const result = await Project.requestPersistentStorage();
+            notify(result.persisted
+              ? (I18N.getLang()==='id'?'Browser memberikan perlindungan penyimpanan persisten.':'The browser granted persistent storage.')
+              : (I18N.getLang()==='id'?'Browser tidak memberikan jaminan penyimpanan persisten.':'The browser did not grant persistent storage.'),
+              result.persisted?'success':'warning');
+            navigate('settings');
+          } catch(error) { notify((I18N.getLang()==='id'?'Permintaan penyimpanan gagal: ':'Storage request failed: ')+error.message,'error'); }
+        }}, I18N.getLang()==='id' ? 'Lindungi penyimpanan browser' : 'Protect browser storage'),
+        el('button', { class:'btn btn-sm btn-danger', type:'button', onclick:async () => {
           if (!confirm(I18N.t('clearAllConfirm'))) return;
           await Project.clearAllProjects();
           navigate('settings');
         }}, I18N.t('clearAllProjectsBtn'))
+      ),
+      el('div', { class:'storage-backup-history', id:'storage-backup-history' })
+    );
+    wrap.appendChild(storageSec);
+
+    function formatStorageBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes < 0) return '—';
+      if (bytes < 1024) return bytes + ' B';
+      const units=['KB','MB','GB','TB']; let value=bytes/1024,index=0;
+      while(value>=1024&&index<units.length-1){value/=1024;index++;}
+      return value.toFixed(value>=100?0:value>=10?1:2)+' '+units[index];
+    }
+
+    Promise.all([Project.getStorageDiagnostics(),DB.listProjects()]).then(([info]) => {
+      const stats=storageSec.querySelector('#storage-stats');
+      const quota=storageSec.querySelector('#storage-quota-panel');
+      const history=storageSec.querySelector('#storage-backup-history');
+      if(!stats||!quota||!history)return;
+      stats.innerHTML='';
+      [
+        [I18N.getLang()==='id'?'Proyek':'Projects',info.projects],
+        [I18N.getLang()==='id'?'Dataset':'Datasets',info.datasets],
+        [I18N.getLang()==='id'?'Hasil':'Outputs',info.outputs],
+        [I18N.getLang()==='id'?'Versi cadangan':'Backup versions',info.backups]
+      ].forEach(([label,value])=>stats.appendChild(el('div',{class:'storage-stat'},
+        el('div',{class:'storage-stat-num'},String(value)),
+        el('div',{class:'storage-stat-label'},label)
+      )));
+      quota.innerHTML='';
+      const usage=info.usage==null?'—':formatStorageBytes(info.usage);
+      const limit=info.quota==null?(I18N.getLang()==='id'?'Tidak dilaporkan browser':'Not reported by browser'):formatStorageBytes(info.quota);
+      const percent=info.usage!=null&&info.quota>0?Math.min(100,info.usage/info.quota*100):null;
+      quota.appendChild(el('div',{class:'storage-quota-head'},
+        el('strong',{},I18N.getLang()==='id'?'Penggunaan penyimpanan browser':'Browser storage usage'),
+        el('span',{},usage+' / '+limit)
       ));
+      if(percent!=null)quota.appendChild(el('div',{class:'storage-quota-track'},
+        el('span',{style:{width:percent.toFixed(1)+'%'}})
+      ));
+      quota.appendChild(el('p',{class:'storage-quota-note'},
+        (info.persisted===true
+          ? (I18N.getLang()==='id'?'Penyimpanan persisten aktif.':'Persistent storage is enabled.')
+          : info.persisted===false
+            ? (I18N.getLang()==='id'?'Browser belum memberikan penyimpanan persisten. Gunakan tombol perlindungan bila tersedia.':'Persistent storage has not been granted. Use the protection button if available.')
+            : (I18N.getLang()==='id'?'Status penyimpanan persisten tidak tersedia.':'Persistent storage status is unavailable.'))
+        +' '+(I18N.getLang()==='id'?'Kuota merupakan perkiraan browser, bukan jaminan kapasitas.':'Quota is a browser estimate, not a guaranteed capacity.')
+      ));
+      const active=AppState.get('currentProject');
+      history.innerHTML='';
+      history.appendChild(el('h4',{},I18N.getLang()==='id'?'Riwayat versi proyek aktif':'Active project version history'));
+      if(!active)history.appendChild(el('p',{class:'muted small'},I18N.getLang()==='id'?'Buka proyek untuk melihat versi lokal sebelumnya.':'Open a project to view local previous versions.'));
+      else Project.listBackups(active.id).then(backups=>{
+        if(!history.isConnected)return;
+        const list=el('div',{class:'storage-backup-list'});
+        if(!backups.length)list.appendChild(el('p',{class:'muted small'},I18N.getLang()==='id'
+          ?'Belum ada versi lama. Versi dibuat otomatis saat proyek berubah dan tersimpan.'
+          :'No previous versions yet. Versions are created automatically when a changed project is saved.'));
+        backups.forEach(backup=>{
+          list.appendChild(el('div',{class:'storage-backup-row'},
+            el('div',{class:'storage-backup-copy'},
+              el('strong',{},fmtDate(backup.createdAt)),
+              el('small',{},backup.source==='before-restore'
+                ? (I18N.getLang()==='id'?'Versi sebelum pemulihan':'Version before restore')
+                : (I18N.getLang()==='id'?'Simpan otomatis':'Automatic version'))
+            ),
+            el('div',{class:'storage-backup-controls'},
+              el('button',{class:'btn btn-sm btn-secondary',type:'button',onclick:async()=>{
+                if(!confirm(I18N.getLang()==='id'?'Pulihkan versi ini? Versi sekarang akan dipertahankan sebagai cadangan bila memungkinkan.':'Restore this version? The current version will be preserved as a backup when possible.'))return;
+                try{await Project.restoreBackup(backup.id);navigate('settings');}
+                catch(error){notify((I18N.getLang()==='id'?'Pemulihan gagal: ':'Restore failed: ')+error.message,'error');}
+              }},I18N.getLang()==='id'?'Pulihkan':'Restore'),
+              el('button',{class:'btn btn-sm btn-secondary',type:'button',onclick:async()=>{
+                await Project.deleteBackup(backup.id);navigate('settings');
+              }},I18N.getLang()==='id'?'Hapus':'Delete')
+            )
+          ));
+        });
+        history.appendChild(list);
+      }).catch(error=>history.appendChild(el('p',{class:'muted small'},error.message)));
+    }).catch(error=>{
+      const quota=storageSec.querySelector('#storage-quota-panel');
+      if(quota)quota.textContent=(I18N.getLang()==='id'?'Informasi penyimpanan tidak dapat dibaca: ':'Storage information unavailable: ')+error.message;
     });
 
     // Project
@@ -1342,8 +1459,8 @@ const App = (() => {
   }
 
   function openProjectImport() {
-    const inp = el('input', { type: 'file', accept: '.json' });
-    inp.onchange = e => { const file = e.target.files[0]; if (file) Project.importProject(file); };
+    const inp = el('input', { type: 'file', accept: '.json,application/json' });
+    inp.onchange = e => { const file = e.target.files[0]; if (file) Project.importProject(file).catch(() => {}); };
     inp.click();
   }
 
