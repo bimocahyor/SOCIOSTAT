@@ -77,8 +77,10 @@ const ResearchIntelligence = (() => {
         valid++;
         distinct.add(keyOf(raw));
         const levelKey = keyOf(raw);
-        levels.set(levelKey, (levels.get(levelKey) || 0) + 1);
-        if (classifyVariable(variable) === 'numeric') {
+        const previousLevel=levels.get(levelKey);
+        if(previousLevel)previousLevel.count++;
+        else levels.set(levelKey,{count:1,value:raw});
+        if (String(variable.type||'').toLowerCase()==='numeric') {
           const parsed = parseNumeric(raw);
           if (parsed === null) invalidNumeric++;
           else {
@@ -93,11 +95,12 @@ const ResearchIntelligence = (() => {
         label:String(variable.label || variable.name || ''),
         type:String(variable.type || 'unknown'),
         measurementLevel:String(variable.measurementLevel || variable.measurement_level || ''),
-        kind:classifyVariable(variable),
+        kind:(String(variable.type||'').toLowerCase()==='numeric' && classifyVariable(variable)==='categorical' && valid>0 && numericValid===valid && distinct.size===2)
+          ?'binary':classifyVariable(variable),
         total:dataset.cases.length,
         valid, missing, distinctCount:distinct.size,
         numericValid, numericText, invalidNumeric,
-        levels:[...levels.entries()].map(([key,count])=>({key,count})),
+        levels:[...levels.entries()].map(([key,item])=>({key,count:item.count,value:item.value})),
         numericMin:numericValues.length ? numericValues.reduce((min,value)=>Math.min(min,value),Infinity) : null,
         numericMax:numericValues.length ? numericValues.reduce((max,value)=>Math.max(max,value),-Infinity) : null,
         constant:valid>0 && distinct.size===1
@@ -181,6 +184,7 @@ const ResearchIntelligence = (() => {
           'X variable':manual.xKind,
           'Y variable':manual.yKind,
           'outcome variable':manual.outcomeKind,
+          'predictors':manual.predictorKind||'numeric',
           'grouping variable':'categorical',
           'repeated-measure variables':manual.outcomeKind,
           'scale items':'numeric',
@@ -191,6 +195,11 @@ const ResearchIntelligence = (() => {
           'optional grouping variable':'categorical'
         };
         const manualKind=roleKinds[role]||manual[role]||value[role]||kind||'unknown';
+        if(kind && manualKind!==kind && !(kind==='numeric'&&manualKind==='ordinal'&&value.allowOrdinalNumeric)){
+          addIssue('The manual '+role+' measurement level is '+manualKind+', but this procedure requires '+kind+'.',
+            'Tingkat pengukuran '+role+' yang dipilih adalah '+manualKind+', sedangkan prosedur ini membutuhkan '+kind+'.');
+          return null;
+        }
         if (!name && manualKind==='unknown') {
           addIssue('Specify the '+role+' measurement level.','Tentukan tingkat pengukuran '+role+'.');
           return null;
@@ -199,7 +208,7 @@ const ResearchIntelligence = (() => {
         return {name:syntheticName,label:syntheticName,kind:manualKind,
           type:manualKind==='binary'?'numeric':manualKind,
           valid:null,missing:null,distinctCount:role==='grouping variable'
-            ?(manual.groupCount==='two'?2:manual.groupCount==='threeplus'?3:null):null,
+            ?(value.groupCount==='two'?2:value.groupCount==='threeplus'?3:null):null,
           numericValid:null,numericText:0,invalidNumeric:0,constant:false,levels:[]};
       }
       const selected=getVariable(profile,name);
@@ -402,7 +411,7 @@ const ResearchIntelligence = (() => {
                   'Membandingkan rata-rata hasil numerik pada dua kelompok independen.',
                   'Review group distributions and variance assumptions. The test compares means.',
                   'Tinjau distribusi kelompok dan asumsi varians. Uji ini membandingkan rata-rata.',
-                  'openIndepT',{outcome:y.name,group:group.name})
+                  'openIndepT',{outcome:y.name,group:group.name,group1:group.levels[0]?.value,group2:group.levels[1]?.value})
                 :make('anova_oneway','One-Way ANOVA','ANOVA Satu Arah',
                   'Compares the means of a numeric outcome across three or more independent groups.',
                   'Membandingkan rata-rata hasil numerik pada tiga atau lebih kelompok independen.',
@@ -417,7 +426,7 @@ const ResearchIntelligence = (() => {
                   'Membandingkan rata-rata hasil numerik pada dua kelompok independen.',
                   'Review distributions and variance assumptions. A test of means may not answer a question about medians or distribution shapes.',
                   'Tinjau distribusi dan asumsi varians. Uji rata-rata belum tentu menjawab pertanyaan tentang median atau bentuk distribusi.',
-                  'openIndepT',{outcome:y.name,group:group.name})
+                  'openIndepT',{outcome:y.name,group:group.name,group1:group.levels[0]?.value,group2:group.levels[1]?.value})
                 :make('anova_oneway','One-Way ANOVA','ANOVA Satu Arah',
                   'Compares the means of a numeric outcome across three or more independent groups.',
                   'Membandingkan rata-rata hasil numerik pada tiga atau lebih kelompok independen.',
@@ -617,7 +626,7 @@ const ResearchIntelligence = (() => {
             'Mengelompokkan kasus berdasarkan kemiripan pada variabel numerik yang dipilih.',
             'Standardize variables when their units or spreads differ. Select k deliberately and evaluate stability and substantive meaning; K-Means always creates the requested number of clusters.',
             'Standarkan variabel ketika satuan atau rentangnya berbeda. Tentukan k dengan pertimbangan dan evaluasi stabilitas serta makna substantif; K-Means selalu membentuk jumlah klaster yang diminta.',
-            'openKMeans',{variables:variables.map(variable=>variable.name)});
+            'openKMeans',{variables:variables.map(variable=>variable.name),k:Number(value.manual.clusterCount)||3});
           complete(variables.map(variable=>variable.name),variables.map(variable=>variable.name));
         }
       }
