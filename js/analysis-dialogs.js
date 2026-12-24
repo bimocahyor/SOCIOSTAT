@@ -412,11 +412,11 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Independent Samples T-Test ─────────────────────────────────
-  function openIndepT(defaultOutcome, defaultGroup) {
+  function openIndepT(defaultOutcome, defaultGroup, defaultGroup1, defaultGroup2) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
     const testVar=defaultOutcome?[defaultOutcome]:[],groupVar=defaultGroup?[defaultGroup]:[];
-    const g1=el('input',{type:'text',class:'form-control',value:'1',placeholder:'Group 1 value'});
-    const g2=el('input',{type:'text',class:'form-control',value:'2',placeholder:'Group 2 value'});
+    const g1=el('input',{type:'text',class:'form-control',value:defaultGroup1==null?'1':String(defaultGroup1),placeholder:'Group 1 value'});
+    const g2=el('input',{type:'text',class:'form-control',value:defaultGroup2==null?'2':String(defaultGroup2),placeholder:'Group 2 value'});
     const body=el('div',{class:'analysis-form two-col'},
       el('div',{class:'form-section'},el('label',{},'Test variable:'),varList(ds,testVar,false,()=>{},null,'ttest_independent','dependent')),
       el('div',{class:'form-section'},el('label',{},'Grouping variable:'),varList(ds,groupVar,false,()=>{},null,'ttest_independent','independent')),
