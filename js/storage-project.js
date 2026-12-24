@@ -1,14 +1,50 @@
 const DB = (() => {
   let _db = null;
+  let _opening = null;
   const DB_NAME = 'sociostat_v1';
   const DB_VERSION = 1;
 
+  function invalidate(db) {
+    if (!db || _db === db) _db = null;
+  }
+
+  function isClosingConnectionError(error) {
+    const message = String(error?.message || '');
+    return error?.name === 'InvalidStateError' ||
+      /database connection is closing|connection is closing|database connection.*closed/i.test(message);
+  }
+
+  function bindConnectionLifecycle(db) {
+    db.onversionchange = () => {
+      // Release this connection so a newer application version or another tab
+      // can complete its database upgrade. The next operation will reconnect.
+      try { db.close(); } catch (_) {}
+      invalidate(db);
+    };
+    const onClose = () => invalidate(db);
+    if (typeof db.addEventListener === 'function') {
+      db.addEventListener('close', onClose);
+    } else {
+      db.onclose = onClose;
+    }
+  }
+
   function open() {
-    return new Promise((res, rej) => {
-      if (_db) return res(_db);
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = e => {
-        const db = e.target.result;
+    if (_db) return Promise.resolve(_db);
+    if (_opening) return _opening;
+
+    _opening = new Promise((resolve, reject) => {
+      let request;
+      try {
+        request = indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (error) {
+        _opening = null;
+        reject(error);
+        return;
+      }
+
+      request.onupgradeneeded = event => {
+        const db = event.target.result;
         if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('datasets')) {
           const ds = db.createObjectStore('datasets', { keyPath: 'id' });
@@ -19,57 +55,98 @@ const DB = (() => {
           out.createIndex('projectId', 'projectId', { unique: false });
         }
       };
-      req.onsuccess = e => { _db = e.target.result; res(_db); };
-      req.onerror = e => rej(e.target.error);
+
+      request.onsuccess = event => {
+        const db = event.target.result;
+        _db = db;
+        bindConnectionLifecycle(db);
+        _opening = null;
+        resolve(db);
+      };
+
+      request.onerror = event => {
+        const error = event.target.error || new Error('Unable to open the local project database.');
+        _opening = null;
+        reject(error);
+      };
     });
+
+    return _opening;
   }
 
   async function tx(store, mode, fn) {
-    const db = await open();
-    return new Promise((res, rej) => {
-      const t = db.transaction(store, mode);
-      const s = t.objectStore(store);
-      const r = fn(s);
-      r.onsuccess = e => res(e.target.result);
-      r.onerror = e => rej(e.target.error);
-    });
+    // A cached IDBDatabase may already be closing (for example after a
+    // versionchange in another tab). A transaction-creation failure is safe
+    // to retry because no request has been submitted yet.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const db = await open();
+      try {
+        return await new Promise((resolve, reject) => {
+          let transaction;
+          let request;
+          try {
+            transaction = db.transaction(store, mode);
+            request = fn(transaction.objectStore(store));
+          } catch (error) {
+            reject(error);
+            return;
+          }
+
+          let result;
+          let settled = false;
+          const fail = error => {
+            if (settled) return;
+            settled = true;
+            reject(error || new Error('The database transaction failed.'));
+          };
+
+          request.onsuccess = event => { result = event.target.result; };
+          request.onerror = event => {
+            // Let the transaction finish aborting before rejecting. This also
+            // preserves the transaction's own error when it is available.
+            request._sociostatError = event.target.error;
+          };
+          transaction.oncomplete = () => {
+            if (settled) return;
+            settled = true;
+            resolve(result);
+          };
+          transaction.onerror = event => fail(
+            transaction.error || request._sociostatError || event.target?.error
+          );
+          transaction.onabort = event => fail(
+            transaction.error || request._sociostatError || event.target?.error
+          );
+        });
+      } catch (error) {
+        if (attempt === 0 && isClosingConnectionError(error)) {
+          invalidate(db);
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw new Error('Unable to reconnect to the local project database.');
   }
 
   return {
     init: () => open(),
-    saveProject: p => tx('projects', 'readwrite', s => s.put(p)),
-    loadProject: id => tx('projects', 'readonly', s => s.get(id)),
-    getProject: id => tx('projects', 'readonly', s => s.get(id)),
-    listProjects: () => tx('projects', 'readonly', s => s.getAll()),
-    getAllProjects: () => tx('projects', 'readonly', s => s.getAll()),
-    deleteProject: id => tx('projects', 'readwrite', s => s.delete(id)),
-    saveDataset: d => tx('datasets', 'readwrite', s => s.put(d)),
-    getDataset: id => tx('datasets', 'readonly', s => s.get(id)),
-    deleteDataset: id => tx('datasets', 'readwrite', s => s.delete(id)),
-    getDatasetsForProject: async (projectId) => {
-      const db = await open();
-      return new Promise((res, rej) => {
-        const t = db.transaction('datasets', 'readonly');
-        const idx = t.objectStore('datasets').index('projectId');
-        const req = idx.getAll(projectId);
-        req.onsuccess = e => res(e.target.result);
-        req.onerror = e => rej(e.target.error);
-      });
-    },
-    saveOutput: o => tx('outputs', 'readwrite', s => s.put(o)),
-    getOutputsForProject: async (projectId) => {
-      const db = await open();
-      return new Promise((res, rej) => {
-        const t = db.transaction('outputs', 'readonly');
-        const idx = t.objectStore('outputs').index('projectId');
-        const req = idx.getAll(projectId);
-        req.onsuccess = e => res(e.target.result);
-        req.onerror = e => rej(e.target.error);
-      });
-    },
+    saveProject: project => tx('projects', 'readwrite', store => store.put(project)),
+    loadProject: id => tx('projects', 'readonly', store => store.get(id)),
+    getProject: id => tx('projects', 'readonly', store => store.get(id)),
+    listProjects: () => tx('projects', 'readonly', store => store.getAll()),
+    getAllProjects: () => tx('projects', 'readonly', store => store.getAll()),
+    deleteProject: id => tx('projects', 'readwrite', store => store.delete(id)),
+    saveDataset: dataset => tx('datasets', 'readwrite', store => store.put(dataset)),
+    getDataset: id => tx('datasets', 'readonly', store => store.get(id)),
+    deleteDataset: id => tx('datasets', 'readwrite', store => store.delete(id)),
+    getDatasetsForProject: projectId => tx('datasets', 'readonly',
+      store => store.index('projectId').getAll(projectId)),
+    saveOutput: output => tx('outputs', 'readwrite', store => store.put(output)),
+    getOutputsForProject: projectId => tx('outputs', 'readonly',
+      store => store.index('projectId').getAll(projectId))
   };
 })();
-
 /* ══════════════════════════════════════════════════════════════════
    SECTION 4: STATISTICAL ENGINE (CLIENT-SIDE)
    All computations performed in JavaScript.
@@ -104,7 +181,10 @@ const Project = (() => {
     _dirty = false;
     App.navigate('data');
     notify(`Project "${name}" created`, 'success');
-    DB.saveProject(proj);
+    DB.saveProject(proj).catch(error => {
+      console.error('[SOCIOSTAT] Initial project save failed:', error);
+      notify('Project was created, but the first save failed: ' + error.message, 'error');
+    });
   }
 
   function saveProject() {
@@ -121,10 +201,17 @@ const Project = (() => {
     }
     proj.outputs = Output.getOutputs();
     proj.history = History.getEntries();
-    DB.saveProject(proj).then(() => {
+    return DB.saveProject(proj).then(() => {
       _dirty = false;
       notify('Project saved', 'success');
       App.updateTitleBar();
+      return true;
+    }).catch(error => {
+      _dirty = true;
+      App.updateTitleBar();
+      console.error('[SOCIOSTAT] Project save failed:', error);
+      notify('Project save failed: ' + error.message, 'error');
+      return false;
     });
   }
 
