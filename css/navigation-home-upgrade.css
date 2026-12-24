@@ -159,3 +159,155 @@ body.home-mode .workspace-content { height: 100%; min-height: 100%; overflow: au
   .home-action-card,.analyze-card,.nav-item { transition: none !important; }
   .home-action-card:hover,.analyze-card:hover { transform: none !important; }
 }
+
+
+/* Navigation polish — one continuous, left-aligned toolbar below the SOCIOSTAT header. */
+body {
+  grid-template-columns: minmax(0,1fr) !important;
+  grid-template-rows: var(--topbar) minmax(0,1fr) var(--status-bar) !important;
+  grid-template-areas: "topbar" "workspace" "statusbar" !important;
+}
+.sidebar { display: none !important; }
+.workspace { grid-row: 2; }
+.workspace-ribbon {
+  display: none;
+  flex: 0 0 auto;
+  min-height: 54px;
+  height: auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f1;
+  box-shadow: 0 3px 12px rgba(24,43,77,.035);
+  scrollbar-width: thin;
+}
+.workspace-ribbon.visible { display: flex; }
+.workflow-home-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  min-width: 78px;
+  padding: 0 13px;
+  border: 1px solid #e0e6f0;
+  border-radius: 7px;
+  color: #4d5c75;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+.workflow-home-button:hover {
+  color: #344bbd;
+  background: #f3f5ff;
+  border-color: #cfd7fb;
+}
+.workflow-home-icon { font-size: 16px; line-height: 1; }
+.workflow-steps { flex: 0 0 auto; }
+.workflow-tools { flex: 0 0 auto; }
+.workflow-dataset-meta { margin-left: auto; }
+
+/* Fix clipped Data View / Variable View tabs: remove the fixed-height mismatch. */
+.data-tabs {
+  display: flex;
+  align-items: flex-end;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto !important;
+  min-height: 46px;
+  padding: 7px 16px 0 !important;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f1;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+.data-tabs .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 37px !important;
+  min-height: 37px;
+  padding: 0 16px !important;
+  margin: 0 0 -1px !important;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 7px 7px 0 0;
+  line-height: 1.25;
+  font-size: 12px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.data-tabs .tab-btn.active {
+  color: #3e55c4;
+  border-color: #e0e6f0;
+  border-bottom-color: #526ce5;
+  background: #f7f8ff;
+}
+.data-tabs .tab-btn:hover:not(.active) {
+  background: #f5f7fb;
+  border-color: #e9edf4;
+}
+
+/* Home is already inside the navigation bar; do not keep an extra blank nav row. */
+body.home-mode {
+  grid-template-rows: var(--topbar) minmax(0,1fr) 0 !important;
+  grid-template-areas: "topbar" "workspace" "statusbar" !important;
+}
+body.home-mode .workspace {
+  grid-row: 2;
+}
+body.home-mode .workspace-ribbon { display: none !important; }
+body.home-mode .statusbar { display: none !important; }
+
+@media (max-width: 1023px) {
+  body {
+    grid-template-columns: minmax(0,1fr) !important;
+    grid-template-rows: var(--topbar) minmax(0,1fr) 0 !important;
+    grid-template-areas: "topbar" "workspace" "statusbar" !important;
+  }
+  .workspace-ribbon {
+    min-height: 48px;
+    gap: 7px;
+    padding: 5px 9px;
+  }
+  .workflow-home-button {
+    min-width: 68px;
+    height: 34px;
+    padding: 0 10px;
+  }
+  .workflow-step {
+    min-height: 34px;
+    padding: 7px 9px;
+  }
+  .workflow-tools { padding-left: 7px; }
+  .workflow-tool { padding: 7px 8px; }
+}
+@media (max-width: 680px) {
+  .data-tabs {
+    min-height: 44px;
+    padding: 6px 10px 0 !important;
+    gap: 5px;
+  }
+  .data-tabs .tab-btn {
+    height: 35px !important;
+    min-height: 35px;
+    padding: 0 12px !important;
+    font-size: 11px;
+  }
+  .workspace-ribbon { gap: 6px; }
+  .workflow-home-button { min-width: 62px; font-size: 11px; }
+  .workflow-step { gap: 5px; padding: 6px 8px; font-size: 11px; }
+  .workflow-step-number { width: 21px; height: 21px; }
+}

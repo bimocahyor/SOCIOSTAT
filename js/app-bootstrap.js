@@ -142,18 +142,33 @@ const App = (() => {
     const ribbon = document.getElementById('workspace-ribbon');
     if (!ribbon) return;
     ribbon.innerHTML = '';
-    ribbon.classList.toggle('visible', !!hasData);
-    if (!hasData) return;
+    const inWorkspace = _currentModule !== 'home';
+    ribbon.classList.toggle('visible', inWorkspace);
+    if (!inWorkspace) return;
 
     const ds = AppState.get('activeDataset');
     const isId = I18N.getLang() === 'id';
+
+    // Keep Home in the same horizontal navigation row as workspace tools.
+    const homeButton = el('button', {
+      type: 'button',
+      class: 'workflow-home-button',
+      'aria-label': isId ? 'Kembali ke beranda' : 'Return to Home',
+      onclick: () => navigate('home')
+    },
+      el('span', { class: 'workflow-home-icon', 'aria-hidden': 'true' }, '⌂'),
+      el('span', {}, 'Home')
+    );
+
     const steps = [
-      { id: 'data', label: 'Data', number: '01' },
+      { id: 'data', label: isId ? 'Data' : 'Data', number: '01' },
       { id: 'analyze', label: isId ? 'Analisis' : 'Analyze', number: '02' },
       { id: 'output', label: isId ? 'Hasil' : 'Results', number: '03' },
     ];
     const stepNav = el('div', { class: 'workflow-steps', role: 'navigation', 'aria-label': 'Analysis workflow' });
     steps.forEach(step => {
+      const available = step.id === 'data' || hasData;
+      if (!available) return;
       const active = _currentModule === step.id;
       stepNav.appendChild(el('button', {
         type: 'button',
@@ -167,36 +182,40 @@ const App = (() => {
     });
 
     const tools = el('div', { class: 'workflow-tools' });
-    [
-      { id: 'transform', label: isId ? 'Transformasi' : 'Transform' },
-      { id: 'graphs', label: isId ? 'Grafik' : 'Graphs' },
-      { id: 'variables', label: isId ? 'Variabel' : 'Variables' },
-    ].forEach(tool => {
-      const active = tool.id === _currentModule || (tool.id === 'variables' && _currentModule === 'data' && _dataSubview === 'variable');
-      tools.appendChild(el('button', {
-        type: 'button',
-        class: 'workflow-tool' + (active ? ' active' : ''),
-        onclick: () => {
-          if (tool.id === 'variables') {
-            _dataSubview = 'variable';
-            navigate('data');
-          } else {
-            navigate(tool.id);
+    if (hasData) {
+      [
+        { id: 'transform', label: isId ? 'Transformasi' : 'Transform' },
+        { id: 'graphs', label: isId ? 'Grafik' : 'Graphs' },
+        { id: 'variables', label: isId ? 'Variabel' : 'Variables' },
+      ].forEach(tool => {
+        const active = tool.id === _currentModule || (tool.id === 'variables' && _currentModule === 'data' && _dataSubview === 'variable');
+        tools.appendChild(el('button', {
+          type: 'button',
+          class: 'workflow-tool' + (active ? ' active' : ''),
+          onclick: () => {
+            if (tool.id === 'variables') {
+              _dataSubview = 'variable';
+              navigate('data');
+            } else {
+              navigate(tool.id);
+            }
           }
-        }
-      }, tool.label));
-    });
+        }, tool.label));
+      });
+    }
 
-    const cases = (typeof AnalysisEligibility !== 'undefined')
-      ? AnalysisEligibility.getActualCaseCount(ds)
-      : ds.cases.length;
-    const meta = el('div', { class: 'workflow-dataset-meta' },
-      el('span', { class: 'workflow-live-dot' }),
-      el('span', { class: 'workflow-dataset-name', title: ds.name }, ds.name || 'Dataset'),
-      el('span', { class: 'workflow-dataset-count' }, cases + ' ' + (isId ? 'kasus' : 'cases') + ' · ' + ds.variables.length + ' ' + (isId ? 'variabel' : 'variables'))
-    );
-
-    ribbon.append(stepNav, tools, meta);
+    ribbon.append(homeButton, stepNav);
+    if (hasData) {
+      const cases = (typeof AnalysisEligibility !== 'undefined')
+        ? AnalysisEligibility.getActualCaseCount(ds)
+        : ds.cases.length;
+      const meta = el('div', { class: 'workflow-dataset-meta' },
+        el('span', { class: 'workflow-live-dot' }),
+        el('span', { class: 'workflow-dataset-name', title: ds.name }, ds.name || 'Dataset'),
+        el('span', { class: 'workflow-dataset-count' }, cases + ' ' + (isId ? 'kasus' : 'cases') + ' · ' + ds.variables.length + ' ' + (isId ? 'variabel' : 'variables'))
+      );
+      ribbon.append(tools, meta);
+    }
   }
 
   function updateNavigation() {
