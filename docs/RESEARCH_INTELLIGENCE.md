@@ -23,10 +23,8 @@ A phrase such as "effect", "impact", or "influence" is only a clue for the initi
 | Relationship between a nominal binary variable and a numeric scale variable | Point-Biserial Correlation | The user chooses which observed category is coded 1; the other is coded 0 internally without changing the dataset. The sign depends on that coding. |
 | Relationship between an ordinal numeric variable and a numeric variable | Spearman | Kendall can be considered; inspect the shape and ties |
 | Association between two categorical variables, including binary variables | Crosstabs + Chi-Square | Expected cell frequencies and independent observations must be checked |
-| Numeric scale outcome across two nominal categories | Independent-Samples T-Test | Mann–Whitney for ordinal outcomes or when a rank-based comparison is more suitable |
-| Numeric scale outcome across three or more nominal categories | One-Way ANOVA | Kruskal–Wallis for ordinal outcomes or when a rank-based comparison is more suitable |
-| Numeric outcome across two independent groups | Independent-Samples T-Test | Mann–Whitney for ordinal or strongly skewed outcomes |
-| Numeric outcome across three or more independent groups | One-Way ANOVA | Kruskal–Wallis for ordinal or strongly skewed outcomes |
+| Numeric scale outcome across two independent categories | Independent-Samples T-Test | Mann–Whitney for ordinal outcomes or when a rank-based comparison is more suitable |
+| Numeric scale outcome across three or more independent categories | One-Way ANOVA | Kruskal–Wallis for ordinal outcomes or when a rank-based comparison is more suitable |
 | Ordinal outcome across independent groups | Mann–Whitney / Kruskal–Wallis | A mean-comparison test is not offered as the default |
 | Two paired numeric measurements | Paired-Samples T-Test | Wilcoxon when paired differences are ordinal or strongly skewed |
 | Two paired ordinal measurements | Wilcoxon Signed-Rank | The current advisor does not offer paired t-test as an alternative for ordinal measures |
