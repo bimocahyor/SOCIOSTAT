@@ -395,6 +395,111 @@ const AnalysisDialogs = (() => {
     });
   }
 
+  // ── Point-Biserial Correlation ────────────────────────────────
+  function openPointBiserial(defaultBinaryVariable, defaultNumericVariable, defaultOneValue) {
+    const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
+    const getObservedValues=variable=>{
+      let values=[];
+      if(typeof Stats!=='undefined'&&Stats.resolveDataset){
+        const resolved=Stats.resolveDataset(ds,[variable.name]);
+        values=(resolved.data?.[variable.name]||[]).filter(value=>value!==null&&value!==undefined&&value!=='');
+      }else{
+        values=ds.cases.map(row=>row?.[variable.name]).filter(value=>value!==null&&value!==undefined&&value!=='');
+      }
+      const unique=[];
+      values.forEach(value=>{
+        if(!unique.some(item=>typeof item===typeof value&&Object.is(item,value)))unique.push(value);
+      });
+      return unique;
+    };
+    const nominalVars=ds.variables.filter(variable=>{
+      if(variable.visibility===false)return false;
+      const level=String(variable.measurementLevel||variable.measurement_level||'').toLowerCase();
+      if(level!=='nominal')return false;
+      return getObservedValues(variable).length===2;
+    }).map(variable=>({variable,values:getObservedValues(variable)}));
+    const numericVars=ds.variables.filter(variable=>{
+      if(variable.visibility===false)return false;
+      const type=String(variable.type||'').toLowerCase();
+      const level=String(variable.measurementLevel||variable.measurement_level||'').toLowerCase();
+      return ['numeric','number','integer','float'].includes(type)&&!['nominal','ordinal'].includes(level);
+    });
+    if(!nominalVars.length||!numericVars.length){
+      notify('Point-biserial correlation needs one nominal variable with two observed categories and one numeric scale variable.','warning');
+      return;
+    }
+    const binarySelect=el('select',{class:'form-control'});
+    nominalVars.forEach((item,index)=>{
+      const variable=item.variable;
+      binarySelect.appendChild(el('option',{value:String(index)},
+        (variable.label||variable.name)+' ('+item.values.map(String).join(' / ')+')'));
+    });
+    const numericSelect=el('select',{class:'form-control'});
+    numericVars.forEach((variable,index)=>numericSelect.appendChild(el('option',{value:String(index)},
+      (variable.label||variable.name)+' ['+variable.name+']')));
+    let binaryIndex=nominalVars.findIndex(item=>item.variable.name===defaultBinaryVariable);
+    if(binaryIndex<0)binaryIndex=0;
+    let numericIndex=numericVars.findIndex(variable=>variable.name===defaultNumericVariable);
+    if(numericIndex<0)numericIndex=0;
+    binarySelect.value=String(binaryIndex);
+    numericSelect.value=String(numericIndex);
+
+    const oneSelect=el('select',{class:'form-control'});
+    const labelFor=(variable,value)=>{
+      const labels=variable.value_labels||variable.valueLabels||[];
+      const match=labels.find(item=>String(item.value)===String(value));
+      return match?.label?String(match.label)+' ('+String(value)+')':String(value);
+    };
+    const refreshBinaryValues=()=>{
+      const selected=nominalVars[Number(binarySelect.value)]||nominalVars[0];
+      oneSelect.innerHTML='';
+      selected.values.forEach((value,index)=>{
+        oneSelect.appendChild(el('option',{value:String(index)},labelFor(selected.variable,value)));
+      });
+      let defaultIndex=selected.values.findIndex(value=>
+        typeof value===typeof defaultOneValue?Object.is(value,defaultOneValue):String(value)===String(defaultOneValue));
+      if(defaultIndex<0)defaultIndex=selected.values.length-1;
+      oneSelect.value=String(defaultIndex);
+    };
+    binarySelect.addEventListener('change',refreshBinaryValues);
+    refreshBinaryValues();
+
+    const body=el('div',{class:'analysis-form'},
+      el('div',{class:'form-section'},
+        el('label',{},'Binary nominal variable:'),
+        binarySelect,
+        el('div',{class:'muted small'},'The variable must have exactly two observed categories after active filters and missing-value handling.')
+      ),
+      el('div',{class:'form-section'},
+        el('label',{},'Numeric scale variable:'),
+        numericSelect
+      ),
+      el('div',{class:'form-section'},
+        el('label',{},'Which category should be coded 1?'),
+        oneSelect,
+        el('div',{class:'muted small'},'The other category is coded 0 internally. The stored dataset is not changed.')
+      ),
+      el('div',{class:'form-section'},
+        el('p',{class:'muted'},'A positive point-biserial coefficient means the category coded 1 tends to have higher numeric scores. A negative coefficient means it tends to have lower scores. This describes association, not causation.')
+      )
+    );
+    mkDialog('Point-Biserial Correlation',body,()=>{
+      const binaryItem=nominalVars[Number(binarySelect.value)]||nominalVars[0];
+      const numericVariable=numericVars[Number(numericSelect.value)]||numericVars[0];
+      const oneValue=binaryItem.values[Number(oneSelect.value)];
+      if(!binaryItem||!numericVariable||oneValue===undefined){
+        notify('Select both variables and the category to code 1.','warning');return false;
+      }
+      runAnalysis('correlation',{
+        variables:[binaryItem.variable.name,numericVariable.name],
+        method:'point_biserial',
+        binary_variable:binaryItem.variable.name,
+        numeric_variable:numericVariable.name,
+        binary_one_value:oneValue
+      });
+    });
+  }
+
   // ── One-Sample T-Test ──────────────────────────────────────────
   function openOneSampleT(defaultVariables, defaultValue) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
@@ -697,7 +802,7 @@ const AnalysisDialogs = (() => {
   }
 
   return {
-    openFrequencies, openDescriptives, openCrosstabs, openCorrelation,
+    openFrequencies, openDescriptives, openCrosstabs, openCorrelation, openPointBiserial,
     openOneSampleT, openIndepT, openPairedT, openOneWayANOVA,
     openLinearRegression, openLogisticRegression, openReliability,
     openFactorAnalysis, openNonparametric, openKaplanMeier, openKMeans,

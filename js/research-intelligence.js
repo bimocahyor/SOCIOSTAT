@@ -96,7 +96,10 @@ const ResearchIntelligence = (() => {
         label:String(variable.label || variable.name || ''),
         type:String(variable.type || 'unknown'),
         measurementLevel:String(variable.measurementLevel || variable.measurement_level || ''),
-        kind:(String(variable.type||'').toLowerCase()==='numeric' && String(variable.measurementLevel||variable.measurement_level||'').toLowerCase()==='nominal' && valid>0 && numericValid===valid && distinctNumeric.size===2)
+        kind:(String(variable.measurementLevel||variable.measurement_level||'').toLowerCase()==='nominal' && valid>0 &&
+          (String(variable.type||'').toLowerCase()==='numeric'
+            ?numericValid===valid && distinctNumeric.size===2
+            :distinct.size===2))
           ?'binary':classifyVariable(variable),
         total:dataset.cases.length,
         valid, missing, distinctCount:String(variable.type||'').toLowerCase()==='numeric'
@@ -293,7 +296,7 @@ const ResearchIntelligence = (() => {
             'Statistik deskriptif menggambarkan sampel yang diamati; tidak menguji hipotesis penelitian.',
             'openDescriptives',{variables:[target.name]});
           complete([target.name],[target.name]);
-        } else if(target.kind==='categorical'||target.kind==='ordinal'){
+        } else if(['categorical','binary','ordinal'].includes(target.kind)){
           primary=make('frequencies','Frequencies','Frekuensi',
             'Summarizes category counts and percentages. For ordinal categories, keep the natural category order when interpreting results.',
             'Merangkum jumlah dan persentase kategori. Untuk kategori ordinal, pertahankan urutan kategori saat menafsirkan hasil.',
@@ -306,21 +309,103 @@ const ResearchIntelligence = (() => {
     }
 
     if (value.goal==='relationship') {
-      let x=requireVar(value.variables.x,'X variable');
-      let y=requireVar(value.variables.y,'Y variable');
-      if (x && y) {
-        if(x.name===y.name) addIssue('Choose two different variables.','Pilih dua variabel yang berbeda.');
-        else if(['categorical','binary'].includes(x.kind)&&['categorical','binary'].includes(y.kind)){
-          primary=make('crosstabs','Crosstabs + Chi-Square','Tabulasi Silang + Chi-Square',
-            'Examines association between two categorical variables using a contingency table.',
-            'Memeriksa asosiasi antara dua variabel kategorik menggunakan tabel kontingensi.',
-            'Check expected cell frequencies and the independence of observations. Repeated or paired categorical data require a different test, which is not currently available.',
-            'Periksa frekuensi harapan sel dan independensi observasi. Data kategorik berulang atau berpasangan membutuhkan uji berbeda yang belum tersedia.',
-            'openCrosstabs',{row_variable:x.name,column_variable:y.name});
-          complete([x.name,y.name],[]);
-        } else if((x.kind==='numeric'||x.kind==='ordinal')&&(y.kind==='numeric'||y.kind==='ordinal')){
+      const x=requireVar(value.variables.x,'X variable');
+      const y=requireVar(value.variables.y,'Y variable');
+      const categoryLike=variable=>['categorical','binary'].includes(variable.kind)||
+        (variable.kind==='ordinal'&&String(variable.type||'').toLowerCase()!=='numeric');
+      const rankReady=variable=>['numeric','ordinal'].includes(variable.kind)&&
+        (!datasetAvailable||String(variable.type||'').toLowerCase()==='numeric');
+
+      const groupAssociation=(group,outcome)=>{
+        const observedGroups=Number(group.distinctCount||((group.levels||[]).length));
+        if(!Number.isFinite(observedGroups)||observedGroups<2){
+          addIssue('The grouping variable must contain at least two observed categories.',
+            'Variabel pengelompokan harus memiliki minimal dua kategori teramati.');
+          return;
+        }
+        if(datasetAvailable&&String(outcome.type||'').toLowerCase()!=='numeric'){
+          addIssue('The selected ordinal/text outcome cannot yet be converted to ordered numeric ranks by the current test engine. Use Crosstabs for categorical association or create numeric codes that preserve the intended order.',
+            'Hasil ordinal/teks yang dipilih belum dapat diubah menjadi peringkat numerik oleh mesin uji saat ini. Gunakan Tabulasi Silang untuk asosiasi kategorik atau buat kode numerik yang mempertahankan urutan kategorinya.');
+          return;
+        }
+        const twoGroups=observedGroups===2;
+        if(twoGroups&&outcome.kind==='ordinal'){
+          choose(make('mannwhitney','Mann–Whitney U','Mann–Whitney U',
+            'Compares the rank distributions of an ordinal outcome across two independent categories.',
+            'Membandingkan distribusi peringkat hasil ordinal pada dua kategori independen.',
+            'The test compares rank/distribution patterns, not automatically medians. Observations must be independent.',
+            'Uji ini membandingkan pola peringkat/distribusi, bukan otomatis median. Observasi harus independen.',
+            'openNonparametric',{test:'mann_whitney',variable:outcome.name,grouping_variable:group.name}));
+        }else if(twoGroups){
+          const meanMethod=make('independent_t','Independent-Samples T-Test','Uji t Dua Sampel Independen',
+            'Compares the mean numeric outcome across two independent categories.',
+            'Membandingkan rata-rata hasil numerik pada dua kategori independen.',
+            'Inspect group distributions, outliers, and variance assumptions. This is a group comparison rather than a correlation coefficient.',
+            'Periksa distribusi kelompok, pencilan, dan asumsi varians. Ini merupakan perbandingan kelompok, bukan koefisien korelasi.',
+            'openIndepT',{outcome:outcome.name,group:group.name,group1:group.levels[0]?.value,group2:group.levels[1]?.value});
+          const rankMethod=make('mannwhitney','Mann–Whitney U','Mann–Whitney U',
+            'A rank-based alternative for two independent categories when a mean comparison is unsuitable.',
+            'Alternatif berbasis peringkat untuk dua kategori independen ketika perbandingan rata-rata tidak sesuai.',
+            'The test compares rank/distribution patterns and is not automatically a test of medians.',
+            'Uji membandingkan pola peringkat/distribusi dan tidak otomatis menjadi uji median.',
+            'openNonparametric',{test:'mann_whitney',variable:outcome.name,grouping_variable:group.name});
+          choose(meanMethod,[rankMethod]);
+        }else if(outcome.kind==='ordinal'){
+          choose(make('kruskalwallis','Kruskal–Wallis H','Kruskal–Wallis H',
+            'Compares ordinal outcome ranks across three or more independent categories.',
+            'Membandingkan peringkat hasil ordinal pada tiga kategori independen atau lebih.',
+            'A significant omnibus result does not identify which categories differ; post-hoc comparisons are separate.',
+            'Hasil omnibus yang signifikan belum menunjukkan kategori mana yang berbeda; perbandingan lanjutan dilakukan terpisah.',
+            'openNonparametric',{test:'kruskal_wallis',variable:outcome.name,grouping_variable:group.name}));
+        }else{
+          const meanMethod=make('anova_oneway','One-Way ANOVA','ANOVA Satu Arah',
+            'Tests whether the mean numeric outcome differs across three or more independent categories.',
+            'Menguji apakah rata-rata hasil numerik berbeda pada tiga kategori independen atau lebih.',
+            'Inspect residual behavior and variance assumptions. A significant omnibus result needs suitable post-hoc comparisons.',
+            'Periksa perilaku residual dan asumsi varians. Hasil omnibus yang signifikan membutuhkan uji lanjut yang sesuai.',
+            'openOneWayANOVA',{outcome:outcome.name,group:group.name});
+          const rankMethod=make('kruskalwallis','Kruskal–Wallis H','Kruskal–Wallis H',
+            'A rank-based alternative across three or more independent categories.',
+            'Alternatif berbasis peringkat pada tiga kategori independen atau lebih.',
+            'A significant omnibus result needs a separate post-hoc step.',
+            'Hasil omnibus yang signifikan membutuhkan uji lanjut terpisah.',
+            'openNonparametric',{test:'kruskal_wallis',variable:outcome.name,grouping_variable:group.name});
+          choose(meanMethod,[rankMethod]);
+        }
+        groupCount=observedGroups;
+        addCaution('This route expresses the association as differences across categories. It does not estimate an adjusted regression coefficient or establish causality.',
+          'Jalur ini menggambarkan hubungan sebagai perbedaan antar kategori. Prosedur ini tidak mengestimasi koefisien regresi terkontrol atau membuktikan kausalitas.');
+        if(group.kind==='ordinal')addCaution('The ordered categories are treated as separate groups; this test does not test a linear trend across their order.',
+          'Kategori berurutan diperlakukan sebagai kelompok terpisah; uji ini tidak menguji kecenderungan linear berdasarkan urutan kategori.');
+        complete([group.name,outcome.name],String(outcome.type||'').toLowerCase()==='numeric'?[outcome.name]:[]);
+        if(datasetAvailable&&group.levels.length&&group.levels.some(level=>level.count<2)){
+          addCaution('At least one observed category has fewer than two cases. Review group sizes before interpreting the result.',
+            'Setidaknya satu kategori teramati memiliki kurang dari dua kasus. Periksa ukuran kelompok sebelum menafsirkan hasil.');
+        }
+      };
+
+      if(x&&y){
+        if(x.name===y.name){
+          addIssue('Choose two different variables.','Pilih dua variabel yang berbeda.');
+        }else if((x.kind==='binary'&&y.kind==='numeric')||(y.kind==='binary'&&x.kind==='numeric')){
+          const binary=x.kind==='binary'?x:y;
+          const numeric=x.kind==='numeric'?x:y;
+          const binaryLevel=String(binary.measurementLevel||binary.measurement_level||'').toLowerCase();
+          if(datasetAvailable&&(binaryLevel!=='nominal'||binary.distinctCount!==2)){
+            addIssue('Point-biserial correlation requires one nominal variable with exactly two observed categories.',
+              'Korelasi point-biserial memerlukan satu variabel nominal dengan tepat dua kategori teramati.');
+          }else{
+            primary=make('point_biserial','Point-Biserial Correlation','Korelasi Point-Biserial',
+              'Measures the association between one nominal binary variable and one numeric/scale variable. The binary category is mapped internally to 0 and 1; the stored dataset is not changed.',
+              'Mengukur hubungan antara satu variabel nominal biner dan satu variabel numerik/skala. Kategori biner dipetakan secara internal menjadi 0 dan 1; dataset tersimpan tidak diubah.',
+              'The dialog asks which category is coded 1. A positive coefficient means that category tends to have higher numeric scores than the category coded 0. Check independent observations and inspect the numeric outcome distribution.',
+              'Dialog meminta Anda memilih kategori yang diberi kode 1. Koefisien positif berarti kategori tersebut cenderung memiliki skor numerik lebih tinggi daripada kategori berkode 0. Periksa independensi observasi dan distribusi hasil numerik.',
+              'openPointBiserial',{binary_variable:binary.name,numeric_variable:numeric.name,
+                binary_one_value:binary.levels[1]?.value});
+            complete([binary.name,numeric.name],[numeric.name]);
+          }
+        }else if(rankReady(x)&&rankReady(y)){
           const ordinal=x.kind==='ordinal'||y.kind==='ordinal';
-          const defaultMethod=ordinal?'spearman':value.relationshipPattern==='monotonic'?'spearman':'pearson';
           const pearson=make('pearson','Pearson Correlation','Korelasi Pearson',
             'Measures the strength and direction of a linear association between two numeric variables.',
             'Mengukur kekuatan dan arah hubungan linear antara dua variabel numerik.',
@@ -339,24 +424,35 @@ const ResearchIntelligence = (() => {
             'Interpret the coefficient in the context of the number of ties and sample size.',
             'Tafsirkan koefisien dengan mempertimbangkan banyaknya peringkat yang sama dan ukuran sampel.',
             'openCorrelation',{method:'kendall',variables:[x.name,y.name]});
-          if(ordinal) choose(spearman,[kendall]);
-          else if(value.relationshipPattern==='linear') choose(pearson,[spearman]);
-          else if(value.relationshipPattern==='monotonic') choose(spearman,[pearson,kendall]);
+          if(ordinal)choose(spearman,[kendall]);
+          else if(value.relationshipPattern==='linear')choose(pearson,[spearman]);
+          else if(value.relationshipPattern==='monotonic')choose(spearman,[kendall]);
           else choose(pearson,[spearman,kendall]);
           complete([x.name,y.name],[x.name,y.name]);
-          if(!ordinal&&value.relationshipPattern==='unsure') addCaution(
+          if(!ordinal&&value.relationshipPattern==='unsure')addCaution(
             'The data type supports Pearson, but the relationship shape has not been confirmed. Review a scatterplot; consider Spearman if the pattern is monotonic but not approximately linear.',
-            'Tipe data mendukung Pearson, tetapi bentuk hubungan belum dikonfirmasi. Tinjau scatterplot; pertimbangkan Spearman bila pola monotonik tetapi tidak mendekati linear.'
-          );
-        } else {
-          addIssue(
-            'These measurement types do not map to a supported bivariate procedure. For a numeric outcome compared across categories, choose “Compare groups”. For a categorical outcome with a numeric predictor, a suitable regression or point-biserial method is not yet available.',
-            'Jenis pengukuran ini belum cocok dengan prosedur bivariat yang tersedia. Untuk hasil numerik yang dibandingkan antar kategori, pilih “Bandingkan kelompok”. Untuk hasil kategorik dengan prediktor numerik, regresi atau point-biserial yang sesuai belum tersedia.'
-          );
+            'Tipe data mendukung Pearson, tetapi bentuk hubungan belum dikonfirmasi. Tinjau scatterplot; pertimbangkan Spearman bila pola monotonik tetapi tidak mendekati linear.');
+        }else if(categoryLike(x)&&categoryLike(y)){
+          primary=make('crosstabs','Crosstabs + Chi-Square','Tabulasi Silang + Chi-Square',
+            'Examines association between two categorical variables using a contingency table.',
+            'Memeriksa asosiasi antara dua variabel kategorik menggunakan tabel kontingensi.',
+            'Check expected cell frequencies and independence of observations. If either variable is ordinal text, this crosstab treats its values as categories and does not use their order.',
+            'Periksa frekuensi harapan sel dan independensi observasi. Jika salah satu variabel berupa ordinal teks, tabulasi silang memperlakukan nilainya sebagai kategori dan tidak menggunakan urutannya.',
+            'openCrosstabs',{row_variable:x.name,column_variable:y.name});
+          complete([x.name,y.name],[]);
+          if([x,y].some(variable=>variable.kind==='ordinal'))addCaution(
+            'Ordinal text categories are analyzed as nominal categories in the current crosstab procedure; their order is not modeled.',
+            'Kategori ordinal berbentuk teks dianalisis sebagai kategori nominal pada prosedur tabulasi silang saat ini; urutannya tidak dimodelkan.');
+        }else if(categoryLike(x)&&rankReady(y)){
+          groupAssociation(x,y);
+        }else if(categoryLike(y)&&rankReady(x)){
+          groupAssociation(y,x);
+        }else{
+          addIssue('The selected pair does not match a supported bivariate route. Numeric-scale × numeric/ordinal numeric supports Pearson or rank correlation; binary nominal × numeric-scale supports point-biserial; categorical pairs support Crosstabs; categorical groups with numeric or numeric-coded ordinal outcomes use group-comparison tests. Text ordinal levels cannot currently be converted to numeric ranks automatically.',
+            'Pasangan variabel ini belum cocok dengan jalur bivariat yang didukung. Numerik-skala × numerik/ordinal berkode numerik mendukung korelasi Pearson atau peringkat; nominal biner × numerik-skala mendukung point-biserial; pasangan kategorik mendukung Tabulasi Silang; kategori kelompok dengan hasil numerik atau ordinal berkode numerik menggunakan uji perbandingan kelompok. Tingkat ordinal berbentuk teks belum dapat diubah otomatis menjadi peringkat numerik.');
         }
       }
     }
-
     if (value.goal==='compare') {
       const design=value.comparisonDesign || 'independent';
       const outcomeKind=datasetAvailable
@@ -368,7 +464,7 @@ const ResearchIntelligence = (() => {
         if(y&&group){
           if(y.name===group.name) addIssue('The outcome and grouping variables must be different.','Variabel hasil dan variabel kelompok harus berbeda.');
           else if(y.kind==='categorical'||y.kind==='binary'){
-            if(group.kind!=='categorical'&&group.kind!=='ordinal') addIssue(
+            if(!['categorical','binary','ordinal'].includes(group.kind)) addIssue(
               'A categorical or ordinal outcome can only be cross-tabulated with a categorical grouping variable in the current procedure catalogue.',
               'Variabel hasil kategorik atau ordinal hanya dapat ditabulasi silang dengan variabel kelompok kategorik pada katalog prosedur saat ini.'
             );
@@ -381,7 +477,7 @@ const ResearchIntelligence = (() => {
                 'openCrosstabs',{row_variable:y.name,column_variable:group.name});
               complete([y.name,group.name],[]);
             }
-          } else if((y.kind==='numeric'||y.kind==='ordinal') && (group.kind==='categorical'||group.kind==='ordinal')){
+          } else if((y.kind==='numeric'||y.kind==='ordinal') && ['categorical','binary','ordinal'].includes(group.kind)){
             const observedLevels=group.distinctCount;
             groupCount=observedLevels;
             const expected=value.groupCount==='two'?2:value.groupCount==='threeplus'?3:null;

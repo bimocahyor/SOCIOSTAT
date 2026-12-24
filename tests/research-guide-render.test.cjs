@@ -113,6 +113,7 @@ const context={
   App:{navigate(){}},
   AnalysisDialogs:{
     openCorrelation:(method,variables)=>opened.push({method,variables}),
+    openPointBiserial:(binaryVariable,numericVariable,oneValue)=>opened.push({method:'point_biserial',binaryVariable,numericVariable,oneValue}),
     openDescriptives:variables=>opened.push({method:'descriptives',variables}),
     openFrequencies:variables=>opened.push({method:'frequencies',variables})
   },
@@ -168,6 +169,29 @@ context.ResearchGuide=context.__ResearchGuide;
   assert.equal(opened[0].method,'pearson');
   assert.deepEqual(Array.from(opened[0].variables),['age','income'],
     'the recommended variable selections should be passed into the procedure dialog');
+
+  context.ResearchGuide.open();
+  overlay=document.body.querySelector('.advisor-overlay');
+  const binaryStatement=overlay.querySelector('.advisor-statement');
+  binaryStatement.value='Apakah keikutsertaan organisasi kampus berhubungan dengan IPK?';
+  overlay.querySelector('.advisor-open').click();
+  overlay=document.body.querySelector('.advisor-overlay');
+  const binaryX=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Variabel X');
+  const numericY=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Variabel Y');
+  assert.ok(binaryX&&numericY,'binary and numeric variables should be selectable for a relationship');
+  binaryX.value='gender';binaryX.dispatch('change');
+  numericY.value='income';numericY.dispatch('change');
+  overlay.querySelectorAll('.advisor-open').slice(-1)[0].click();
+  overlay=document.body.querySelector('.advisor-overlay');
+  assert.ok(overlay.textContent.includes('Korelasi Point-Biserial'),
+    'a text-coded binary variable and numeric scale variable should recommend point-biserial');
+  overlay.querySelector('.advisor-method-card').querySelector('.advisor-open').click();
+  assert.equal(opened.length,2,'point-biserial recommendation should open its dedicated analysis dialog');
+  assert.equal(opened[1].method,'point_biserial');
+  assert.equal(opened[1].binaryVariable,'gender');
+  assert.equal(opened[1].numericVariable,'income');
+  assert.equal(opened[1].oneValue,'B',
+    'the selected category for code 1 should be carried to the dialog');
 
   language.value='en';
   context.ResearchGuide.open();
