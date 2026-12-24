@@ -303,22 +303,22 @@ const ProjectRecovery = (() => {
         if (!snapshot) throw new Error('The active project is no longer available.');
         const previous = await DB.loadProject(snapshot.id);
         if (previous) {
-          const previousHash = ProjectRecovery.contentSignature(previous);
-          const nextHash = ProjectRecovery.contentSignature(snapshot);
-          if (previousHash !== nextHash) {
-            const existing = await ProjectRecovery.listBackups(snapshot.id);
-            if (!existing.some(entry => entry.contentHash === previousHash)) {
-              try {
+          try {
+            const previousHash = ProjectRecovery.contentSignature(previous);
+            const nextHash = ProjectRecovery.contentSignature(snapshot);
+            if (previousHash !== nextHash) {
+              const existing = await ProjectRecovery.listBackups(snapshot.id);
+              if (!existing.some(entry => entry.contentHash === previousHash)) {
                 await ProjectRecovery.saveBackup({
                   id:uuid(),projectId:snapshot.id,projectName:previous.name || snapshot.name,
                   createdAt:previous.updatedAt || new Date().toISOString(),
                   contentHash:previousHash,source:'autosave',project:previous
                 });
                 await ProjectRecovery.pruneBackups(snapshot.id,MAX_BACKUPS);
-              } catch (backupError) {
-                console.warn('[SOCIOSTAT] Previous version backup failed; current save will continue:',backupError);
               }
             }
+          } catch (backupError) {
+            console.warn('[SOCIOSTAT] Previous version backup failed; current save will continue:',backupError);
           }
         }
         try {
@@ -680,18 +680,50 @@ const ProjectRecovery = (() => {
   Project.getStorageDiagnostics = storageDiagnostics;
   Project.requestPersistentStorage = requestPersistentStorage;
 
-  // Keep the original project-creation and project-list helpers, but reset the new save indicator.
-  const originalNewProject = base.newProject;
-  Project.newProject = (...args) => {
+  function newProject() {
+    const id = I18N.getLang()==='id';
+    const name = prompt(id ? 'Nama proyek:' : 'Project name:', id ? 'Proyek Baru' : 'New Project');
+    if (!name || !name.trim()) return null;
     clearTimers();
     dirty=false;
     version += 1;
+    const project = {
+      id:uuid(),name:name.trim(),description:'',
+      createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),
+      datasets:[],activeDatasetId:null,outputs:[],history:[],syntaxHistory:[],aiConversations:[]
+    };
+    AppState.set('currentProject',project);
+    AppState.set('activeDataset',null);
+    Output.setOutputs([]);
+    History.setEntries([]);
     status('saving');
-    originalNewProject(...args);
-    status('saved');
-  };
-  const originalDeleteProject = base.deleteProject;
-  // Delete and clear are replaced above so their recovery records are removed as well.
+    App.navigate('data');
+    DB.saveProject(project).then(()=>{
+      status('saved');
+      notify(id ? 'Proyek baru dibuat dan disimpan di perangkat ini.' : 'New project created and saved on this device.','success');
+    }).catch(error=>{
+      dirty=true;
+      status('error');
+      notify((id?'Proyek belum tersimpan: ':'Project was not saved: ')+error.message,'error');
+    });
+    App.updateTitleBar();
+    return project;
+  }
+
+  async function duplicateProject(projectId) {
+    const source = await DB.loadProject(projectId);
+    if (!source) return null;
+    const copy = ProjectRecovery.prepareImportedProject(source);
+    copy.name = (source.name || 'Project') + (I18N.getLang()==='id' ? ' (Salinan)' : ' (Copy)');
+    copy.createdAt = new Date().toISOString();
+    copy.updatedAt = copy.createdAt;
+    await DB.saveProject(copy);
+    notify(I18N.getLang()==='id' ? 'Salinan proyek berhasil dibuat.' : 'Project duplicated.','success');
+    return copy;
+  }
+
+  Project.newProject = newProject;
+  Project.duplicateProject = duplicateProject;
   Project.deleteProject = deleteProject;
   Project.clearAllProjects = clearAllProjects;
 })();
