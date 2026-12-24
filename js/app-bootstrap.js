@@ -939,7 +939,7 @@ const App = (() => {
 
     const recoveryArea = el('section', { class: 'home-recovery-section', id: 'home-recovery-area' });
     Project.getRecoveryCandidates().then(candidates => {
-      if (!recoveryArea.isConnected || !candidates.length) return;
+      if (!screen.isConnected || !candidates.length) return;
       recoveryArea.appendChild(el('div', { class:'home-recovery-heading' },
         el('strong', {}, isId ? 'Draf yang belum selesai' : 'Unfinished recovery drafts'),
         el('span', {}, isId ? 'SOCIOSTAT menemukan perubahan yang belum masuk ke versi proyek terakhir.' : 'SOCIOSTAT found changes not included in the last saved project version.')

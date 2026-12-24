@@ -3,11 +3,13 @@ const ProjectRecovery = (() => {
   const DB_NAME = 'sociostat_reliability_v1';
   const DB_VERSION = 1;
   let _db = null;
+  let _opening = null;
 
   function open() {
     if (_db) return Promise.resolve(_db);
+    if (_opening) return _opening;
     if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is not available in this browser.'));
-    return new Promise((resolve, reject) => {
+    _opening = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = event => {
         const db = event.target.result;
@@ -24,7 +26,8 @@ const ProjectRecovery = (() => {
       };
       request.onerror = () => reject(request.error || new Error('Could not open local recovery storage.'));
       request.onblocked = () => reject(new Error('Recovery storage is blocked by another SOCIOSTAT tab. Close the other tab and retry.'));
-    });
+    }).then(db => { _opening = null; return db; }).catch(error => { _opening = null; throw error; });
+    return _opening;
   }
 
   async function request(storeName, mode, operation) {
