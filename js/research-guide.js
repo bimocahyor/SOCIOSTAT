@@ -424,7 +424,7 @@ const ResearchGuide = (() => {
       case 'openCrosstabs': D.openCrosstabs(p.row_variable,p.column_variable); break;
       case 'openCorrelation': D.openCorrelation(p.method,p.variables||[]); break;
       case 'openOneSampleT': D.openOneSampleT(p.variables||[],p.referenceValue); break;
-      case 'openIndepT': D.openIndepT(p.outcome,p.group); break;
+      case 'openIndepT': D.openIndepT(p.outcome,p.group,p.group1,p.group2); break;
       case 'openPairedT': D.openPairedT(p.before,p.after); break;
       case 'openOneWayANOVA': D.openOneWayANOVA(p.outcome,p.group); break;
       case 'openLinearRegression': D.openLinearRegression(p.outcome,p.predictors||[]); break;
