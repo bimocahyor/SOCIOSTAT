@@ -51,6 +51,7 @@ const CommandPalette = (() => {
     { group: 'Navigate', label: 'History', icon: '🕐', action: () => App.navigate('history') },
     { group: 'Navigate', label: 'Settings', icon: '⚙', action: () => App.navigate('settings') },
     { group: 'Navigate', label: 'Help Center', icon: '❓', action: () => App.navigate('help') },
+    { group: 'Learn', label: 'Rumus & Kalkulator Statistik', icon: 'ƒx', action: () => App.navigate('formulas') },
     { group: 'File', label: 'Import Dataset (CSV/XLSX)', icon: '📥', action: () => App.triggerImport() },
     { group: 'File', label: 'New Project', icon: '✚', action: () => Project.newProject() },
     { group: 'File', label: 'Save Project', icon: '💾', action: () => Project.saveProject() },
@@ -238,6 +239,18 @@ const GuidedAnalysis = (() => {
   let _selected = null;
   let _overlay = null;
 
+  function visibleOptions() {
+    if (typeof _appMode === 'undefined' || _appMode === 'pro') return OPTIONS;
+    const simpleGoals = new Set([
+      'Describe my data', 'Compare groups', 'Find relationships',
+      'Predict an outcome', 'Analyze questionnaire reliability'
+    ]);
+    return OPTIONS.filter(opt => simpleGoals.has(opt.title)).map(opt => ({
+      ...opt,
+      procs: opt.procs.filter(proc => !/logistic/i.test(proc.name))
+    }));
+  }
+
   function open() {
     if (_overlay) _overlay.remove();
     _selected = null;
@@ -254,7 +267,7 @@ const GuidedAnalysis = (() => {
       el('button', { class: 'btn btn-ghost btn-sm', onclick: () => close() }, 'Cancel')
     );
 
-    OPTIONS.forEach(opt => {
+    visibleOptions().forEach(opt => {
       const item = el('div', { class: 'guided-option',
         onclick: () => {
           $$('.guided-option', box).forEach(o => o.classList.remove('selected'));
@@ -304,7 +317,7 @@ const GuidedAnalysis = (() => {
     const body = document.getElementById('guided-body');
     if (!body) return;
     body.innerHTML = '';
-    OPTIONS.forEach(opt => {
+    visibleOptions().forEach(opt => {
       const item = el('div', { class: 'guided-option',
         onclick: () => { $$('.guided-option', body).forEach(o => o.classList.remove('selected')); item.classList.add('selected'); _selected = opt; showProcs(opt); }
       },
@@ -468,4 +481,3 @@ const VarPicker = {
     });
   }
 };
-
