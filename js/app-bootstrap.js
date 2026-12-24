@@ -649,6 +649,7 @@ const App = (() => {
       'Compare Means':'Uji Perbedaan Rata-rata','One-Sample T-Test':'Uji t Satu Sampel',
       'Independent-Samples T-Test':'Uji t Dua Sampel Independen','Paired-Samples T-Test':'Uji t Berpasangan',
       'One-Way ANOVA':'ANOVA Satu Arah','Correlate':'Korelasi','Bivariate Correlation':'Korelasi Bivariat',
+      'Point-Biserial Correlation':'Korelasi Point-Biserial',
       'Regression':'Regresi','Linear Regression':'Regresi Linear','Binary Logistic Regression':'Regresi Logistik Biner',
       'Scale / Reliability':'Skala / Reliabilitas',"Reliability (Cronbach's α)":'Reliabilitas (Cronbach Alpha)',
       'Dimension Reduction':'Reduksi Dimensi','Exploratory Factor Analysis':'Analisis Faktor Eksploratori',
@@ -666,6 +667,7 @@ const App = (() => {
       'Compare two related measurements':'Bandingkan dua pengukuran berpasangan.',
       'Compare three or more groups':'Bandingkan tiga kelompok atau lebih.',
       'Pearson, Spearman, or Kendall':'Pearson, Spearman, atau Kendall.',
+      'Association between a binary category and a numeric variable':'Hubungan antara variabel dua kategori dan variabel numerik.',
       'Predict a continuous outcome':'Prediksi variabel hasil numerik.',
       'Predict a binary outcome':'Prediksi variabel hasil biner.',
       'Internal consistency of Likert scales':'Konsistensi internal butir skala Likert.',
@@ -730,6 +732,7 @@ const App = (() => {
       ]},
       { title: 'Correlate', desc: '', items: [
         { label: 'Bivariate Correlation', desc: 'Pearson, Spearman, or Kendall', badge: 'beginner', fn: () => AnalysisDialogs.openCorrelation() },
+        { label: 'Point-Biserial Correlation', desc: 'Association between a binary category and a numeric variable', badge: 'intermediate', fn: () => AnalysisDialogs.openPointBiserial() },
       ]},
       { title: 'Regression', desc: '', items: [
         { label: 'Linear Regression', desc: 'Predict a continuous outcome', badge: 'intermediate', fn: () => AnalysisDialogs.openLinearRegression() },
