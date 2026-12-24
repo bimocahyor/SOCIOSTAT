@@ -319,9 +319,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Frequencies ────────────────────────────────────────────────
-  function openFrequencies() {
+  function openFrequencies(defaultVariables) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
+    const sel=Array.isArray(defaultVariables)?defaultVariables.slice():[];
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},
         el('label',{},'Variables:'),
@@ -335,9 +335,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Descriptives ───────────────────────────────────────────────
-  function openDescriptives() {
+  function openDescriptives(defaultVariables) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
+    const sel=Array.isArray(defaultVariables)?defaultVariables.slice():[];
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},
         el('label',{},'Variables (numeric/scale):'),
@@ -351,9 +351,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Crosstabs ──────────────────────────────────────────────────
-  function openCrosstabs() {
+  function openCrosstabs(defaultRow, defaultColumn) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const rowVar=[],colVar=[];
+    const rowVar=defaultRow?[defaultRow]:[],colVar=defaultColumn?[defaultColumn]:[];
     const chkChi=el('input',{type:'checkbox',checked:true}); const chkPhi=el('input',{type:'checkbox',checked:true});
     const chkFisher=el('input',{type:'checkbox'}); const chkLambda=el('input',{type:'checkbox'});
     const body=el('div',{class:'analysis-form two-col'},
@@ -376,9 +376,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Correlation ────────────────────────────────────────────────
-  function openCorrelation(defaultMethod) {
+  function openCorrelation(defaultMethod, defaultVariables) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
+    const sel=Array.isArray(defaultVariables)?defaultVariables.slice():[];
     const methodSel=el('select',{class:'form-control'},
       el('option',{value:'pearson'},'Pearson'),
       el('option',{value:'spearman'},'Spearman'),
@@ -396,10 +396,10 @@ const AnalysisDialogs = (() => {
   }
 
   // ── One-Sample T-Test ──────────────────────────────────────────
-  function openOneSampleT() {
+  function openOneSampleT(defaultVariables, defaultValue) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
-    const testVal=el('input',{type:'number',class:'form-control',value:'0',step:'any'});
+    const sel=Array.isArray(defaultVariables)?defaultVariables.slice():[];
+    const testVal=el('input',{type:'number',class:'form-control',value:defaultValue==null?'0':String(defaultValue),step:'any'});
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},el('label',{},'Test variable(s):'),varList(ds,sel,true,()=>{},null,'ttest_onesample')),
       el('div',{class:'form-row'},el('label',{},'Test value: '),testVal)
@@ -412,11 +412,11 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Independent Samples T-Test ─────────────────────────────────
-  function openIndepT() {
+  function openIndepT(defaultOutcome, defaultGroup, defaultGroup1, defaultGroup2) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const testVar=[],groupVar=[];
-    const g1=el('input',{type:'text',class:'form-control',value:'1',placeholder:'Group 1 value'});
-    const g2=el('input',{type:'text',class:'form-control',value:'2',placeholder:'Group 2 value'});
+    const testVar=defaultOutcome?[defaultOutcome]:[],groupVar=defaultGroup?[defaultGroup]:[];
+    const g1=el('input',{type:'text',class:'form-control',value:defaultGroup1==null?'1':String(defaultGroup1),placeholder:'Group 1 value'});
+    const g2=el('input',{type:'text',class:'form-control',value:defaultGroup2==null?'2':String(defaultGroup2),placeholder:'Group 2 value'});
     const body=el('div',{class:'analysis-form two-col'},
       el('div',{class:'form-section'},el('label',{},'Test variable:'),varList(ds,testVar,false,()=>{},null,'ttest_independent','dependent')),
       el('div',{class:'form-section'},el('label',{},'Grouping variable:'),varList(ds,groupVar,false,()=>{},null,'ttest_independent','independent')),
@@ -434,9 +434,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Paired T-Test ──────────────────────────────────────────────
-  function openPairedT() {
+  function openPairedT(defaultBefore, defaultAfter) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const var1=[],var2=[];
+    const var1=defaultBefore?[defaultBefore]:[],var2=defaultAfter?[defaultAfter]:[];
     const body=el('div',{class:'analysis-form two-col'},
       el('div',{class:'form-section'},el('label',{},'Variable 1 (before):'),varList(ds,var1,false,()=>{},null,'ttest_paired')),
       el('div',{class:'form-section'},el('label',{},'Variable 2 (after):'),varList(ds,var2,false,()=>{},null,'ttest_paired'))
@@ -448,9 +448,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── One-Way ANOVA ──────────────────────────────────────────────
-  function openOneWayANOVA() {
+  function openOneWayANOVA(defaultOutcome, defaultFactor) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const depVars=[],factorVar=[];
+    const depVars=defaultOutcome?[defaultOutcome]:[],factorVar=defaultFactor?[defaultFactor]:[];
     const postHocSel=el('select',{class:'form-control'},
       el('option',{value:'none'},'None'),
       el('option',{value:'tukey'},'Tukey HSD'),
@@ -475,12 +475,12 @@ const AnalysisDialogs = (() => {
     return v.type==='numeric' || v.type==='boolean';
   }
 
-  function openLinearRegression() {
+  function openLinearRegression(defaultOutcome, defaultPredictors) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
     const numericVars=ds.variables.filter(_isNumericCompat);
     const stringVars=ds.variables.filter(v=>!_isNumericCompat(v));
 
-    const depVar=[],indepVars=[];
+    const depVar=defaultOutcome?[defaultOutcome]:[],indepVars=Array.isArray(defaultPredictors)?defaultPredictors.slice():[];
 
     // Selection-count labels
     const depCountLbl=el('span',{class:'muted small'},'');
@@ -535,9 +535,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Logistic Regression ────────────────────────────────────────
-  function openLogisticRegression() {
+  function openLogisticRegression(defaultOutcome, defaultPredictors) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const depVar=[],covariates=[];
+    const depVar=defaultOutcome?[defaultOutcome]:[],covariates=Array.isArray(defaultPredictors)?defaultPredictors.slice():[];
     const body=el('div',{class:'analysis-form two-col'},
       el('div',{class:'form-section'},el('label',{},'Dependent variable (binary):'),varList(ds,depVar,false,()=>{},null,'logistic_regression','dependent')),
       el('div',{class:'form-section'},el('label',{},'Covariates:'),varListWithToolbar(ds,covariates,true,()=>{},null,'logistic_regression','independent'))
@@ -549,9 +549,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Reliability Analysis ───────────────────────────────────────
-  function openReliability() {
+  function openReliability(defaultItems) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
+    const sel=Array.isArray(defaultItems)?defaultItems.slice():[];
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},el('label',{},'Items (scale variables):'),varListWithToolbar(ds,sel,true,()=>{},null,'reliability','item','items'))
     );
@@ -562,9 +562,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Factor Analysis ────────────────────────────────────────────
-  function openFactorAnalysis() {
+  function openFactorAnalysis(defaultVariables, defaultExtraction) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
+    const sel=Array.isArray(defaultVariables)?defaultVariables.slice():[];
     const rotSel=el('select',{class:'form-control'},
       el('option',{value:'varimax'},'Varimax'),
       el('option',{value:'none'},'None (unrotated)')
@@ -573,6 +573,7 @@ const AnalysisDialogs = (() => {
       el('option',{value:'pca'},'Principal Components'),
       el('option',{value:'paf'},'Principal Axis Factoring')
     );
+    if(defaultExtraction)extSel.value=defaultExtraction;
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},el('label',{},'Variables:'),varListWithToolbar(ds,sel,true,()=>{},null,'factor_analysis')),
       el('div',{class:'form-row'},el('label',{},'Extraction: '),extSel),
@@ -585,7 +586,7 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Nonparametric ──────────────────────────────────────────────
-  function openNonparametric() {
+  function openNonparametric(defaultTest, defaults) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
     const testSel=el('select',{class:'form-control'},
       el('option',{value:'mann_whitney'},'Mann-Whitney U'),
@@ -593,9 +594,12 @@ const AnalysisDialogs = (() => {
       el('option',{value:'kruskal_wallis'},'Kruskal-Wallis H'),
       el('option',{value:'friedman'},'Friedman')
     );
-    const var1=[],var2=[],factorVar=[];
+    const var1=defaults&&defaults.variable?[defaults.variable]:defaults&&defaults.before?[defaults.before]:defaults&&Array.isArray(defaults.measurements)?defaults.measurements.slice():[];
+    const var2=defaults&&defaults.after?[defaults.after]:[];
+    const factorVar=defaults&&defaults.grouping_variable?[defaults.grouping_variable]:[];
+    if(defaultTest) testSel.value=defaultTest;
     const formBox=el('div',{class:'form-section'});
-    testSel.onchange=()=>renderNPForm();
+    testSel.onchange=()=>{var1.splice(0,var1.length);var2.splice(0,var2.length);factorVar.splice(0,factorVar.length);renderNPForm();};
     function renderNPForm(){
       formBox.innerHTML='';
       const t=testSel.value;
@@ -624,9 +628,9 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Kaplan-Meier ───────────────────────────────────────────────
-  function openKaplanMeier() {
+  function openKaplanMeier(defaultTime, defaultEvent, defaultGroup) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const timeVar=[],eventVar=[],groupVar=[];
+    const timeVar=defaultTime?[defaultTime]:[],eventVar=defaultEvent?[defaultEvent]:[],groupVar=defaultGroup?[defaultGroup]:[];
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},el('label',{},'Time variable:'),varList(ds,timeVar,false,()=>{},null,'kaplan_meier','dependent')),
       el('div',{class:'form-section'},el('label',{},'Event variable (1=event, 0=censored):'),varList(ds,eventVar,false,()=>{},null,'kaplan_meier','dependent')),
@@ -639,10 +643,10 @@ const AnalysisDialogs = (() => {
   }
 
   // ── K-Means ────────────────────────────────────────────────────
-  function openKMeans() {
+  function openKMeans(defaultVariables, defaultK) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
-    const sel=[];
-    const kInp=el('input',{type:'number',class:'form-control',value:'3',min:'2',max:'20'});
+    const sel=Array.isArray(defaultVariables)?defaultVariables.slice():[];
+    const kInp=el('input',{type:'number',class:'form-control',value:defaultK==null?'3':String(defaultK),min:'2',max:'20'});
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},el('label',{},'Variables:'),varListWithToolbar(ds,sel,true,()=>{},null,'kmeans')),
       el('div',{class:'form-row'},el('label',{},'Number of clusters (k): '),kInp)

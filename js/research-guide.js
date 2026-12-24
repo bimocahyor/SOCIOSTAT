@@ -1,71 +1,53 @@
-/* SOCIOSTAT Research Analysis Advisor
- * Rule-based, explainable routing from a research description to existing procedures.
- * It asks for missing design information instead of guessing a test from keywords alone.
+/* SOCIOSTAT Research & Analysis Intelligence
+ * A transparent advisor that confirms research purpose, design, measurement,
+ * data eligibility, and method limits before opening a procedure.
  */
 const ResearchGuide = (() => {
   const t=(en,id)=>I18N.getLang()==='id'?id:en;
   const GOALS=[
-    {id:'describe',label:()=>t('Describe data','Menggambarkan data'),hint:()=>t('Profile, frequency, mean, distribution','Profil, frekuensi, rata-rata, distribusi')},
-    {id:'compare',label:()=>t('Compare groups','Membandingkan kelompok'),hint:()=>t('Test differences between groups or measurements','Menguji perbedaan kelompok atau pengukuran')},
-    {id:'relationship',label:()=>t('Examine relationships','Menguji hubungan'),hint:()=>t('Association or correlation between variables','Asosiasi atau korelasi antarvariabel')},
-    {id:'effect',label:()=>t('Estimate an effect','Menguji pengaruh'),hint:()=>t('Estimate how X relates to or predicts Y','Memperkirakan bagaimana X berkaitan dengan atau memprediksi Y')},
-    {id:'reliability',label:()=>t('Check questionnaire reliability','Menguji reliabilitas kuesioner'),hint:()=>t('Internal consistency of scale items','Konsistensi internal butir instrumen')},
-    {id:'factor',label:()=>t('Find latent dimensions','Mencari dimensi/faktor'),hint:()=>t('Reduce several indicators to underlying factors','Mereduksi sejumlah indikator menjadi faktor')},
-    {id:'cluster',label:()=>t('Group similar cases','Mengelompokkan kasus'),hint:()=>t('Discover groups based on similarity','Menemukan kelompok berdasarkan kemiripan')}
+    {value:'describe',en:'Describe a variable',id:'Menggambarkan variabel',hintEn:'Summarize categories or numeric values',hintId:'Merangkum kategori atau nilai numerik'},
+    {value:'relationship',en:'Examine a relationship',id:'Menguji hubungan',hintEn:'Association between two or more variables',hintId:'Asosiasi antara dua atau lebih variabel'},
+    {value:'compare',en:'Compare groups or measurements',id:'Membandingkan kelompok atau pengukuran',hintEn:'Compare independent groups or repeated measurements',hintId:'Membandingkan kelompok independen atau pengukuran berulang'},
+    {value:'effect',en:'Model or predict an outcome',id:'Memodelkan atau memprediksi hasil',hintEn:'Explain or predict a numeric or binary outcome',hintId:'Menjelaskan atau memprediksi hasil numerik atau biner'},
+    {value:'one_sample',en:'Compare a sample with a reference value',id:'Membandingkan sampel dengan nilai acuan',hintEn:'One-sample mean comparison',hintId:'Perbandingan rata-rata satu sampel'},
+    {value:'reliability',en:'Check questionnaire reliability',id:'Menguji reliabilitas kuesioner',hintEn:'Internal consistency of scale items',hintId:'Konsistensi internal butir skala'},
+    {value:'factor',en:'Explore latent dimensions',id:'Mengeksplorasi dimensi laten',hintEn:'Factor analysis of multiple indicators',hintId:'Analisis faktor dari beberapa indikator'},
+    {value:'cluster',en:'Group similar cases',id:'Mengelompokkan kasus yang mirip',hintEn:'Discover groups based on numeric profiles',hintId:'Menemukan kelompok berdasarkan profil numerik'},
+    {value:'survival',en:'Analyze time-to-event data',id:'Menganalisis waktu hingga kejadian',hintEn:'Survival curves and censoring',hintId:'Kurva survival dan penyensoran'}
   ];
+  const KIND_OPTIONS=[
+    {value:'numeric',en:'Numeric / scale',id:'Numerik / skala'},
+    {value:'ordinal',en:'Ordinal / ordered categories',id:'Ordinal / kategori berurutan'},
+    {value:'categorical',en:'Nominal / categorical',id:'Nominal / kategorik'},
+    {value:'binary',en:'Binary (two categories)',id:'Biner (dua kategori)'}
+  ];
+  let overlay=null,statement='',form=null,assessment=null,selectedMethod=null,activeDataset=null;
 
-  function detectGoal(text){
-    const s=String(text||'').toLowerCase();
-    if(/cronbach|reliabil|konsistensi internal/.test(s))return 'reliability';
-    if(/analisis faktor|factor analysis|dimensi laten|faktor laten/.test(s))return 'factor';
-    if(/cluster|klaster|pengelompokan kasus/.test(s))return 'cluster';
-    if(/pengaruh|dampak|memengaruhi|mempengaruhi|effect of|impact of/.test(s))return 'effect';
-    if(/prediksi|memprediksi|predict|forecast/.test(s))return 'effect';
-    if(/perbedaan|membandingkan|bandingkan|difference between|compare groups/.test(s))return 'compare';
-    if(/hubungan|korelasi|keterkaitan|berhubungan|asosiasi|relationship|correlation/.test(s))return 'relationship';
-    if(/deskripsi|gambaran|karakteristik|distribusi|profil|describe|distribution/.test(s))return 'describe';
-    return 'unclear';
+  function freshForm(){
+    return {
+      goal:null,variables:{},manual:{},distribution:'unsure',relationshipPattern:'unsure',
+      comparisonDesign:'independent',groupCount:'unsure',outcomeKind:'unknown',
+      predictorKind:'numeric',effectAim:'association',causalDesign:'observational',
+      referenceValue:'0',assumptionPath:'unsure'
+    };
   }
-  function detectOutcome(text){
-    const s=String(text||'').toLowerCase();
-    const marker=s.search(/(?:terhadap|pada|outcome|dependent variable|variabel dependen|y\s*[:=])/);
-    const yText=marker>=0?s.slice(marker):s;
-    if(/y\s*(?:adalah|berupa|:|=)\s*(?:biner|binary)|biner|binary|ya\/?tidak|iya\/?tidak|lulus\/?gagal|hidup\/?mati|0\s*\/\s*1/.test(yText))return 'binary';
-    if(/y\s*(?:adalah|berupa|:|=)\s*(?:nominal|kategori|kategorik)|nominal|kategori|kategorik|categorical|lebih dari dua kategori/.test(yText))return 'categorical';
-    if(/y\s*(?:adalah|berupa|:|=)\s*(?:ordinal|likert)|ordinal|likert|peringkat|ranking/.test(yText))return 'ordinal';
-    if(/y\s*(?:adalah|berupa|:|=)\s*(?:numerik|numeric|skala|interval|rasio)|numerik|numeric|skala|interval|rasio|skor y|nilai y|indeks y/.test(yText))return 'numeric';
-    return null;
-  }
-  function detectPredictor(text){
-    const s=String(text||'').toLowerCase();
-    if(/sebelum dan sesudah|pre.?post|berpasangan|pengukuran berulang|same respondents/.test(s))return 'paired';
-    if(/tiga kelompok|3 kelompok|lebih dari dua kelompok|three or more groups/.test(s))return 'threeplus';
-    if(/dua kelompok|2 kelompok|dua kategori|two groups/.test(s))return 'two';
-    if(/prediktor numerik|variabel numerik|beberapa prediktor|multiple predictors|skor x/.test(s))return 'numeric';
-    return null;
-  }
-  function detectScale(text){
-    const s=String(text||'').toLowerCase();
-    if(/(?:keduanya|kedua variabel|dua variabel|both variables).*(?:ordinal|likert|ranked)|(?:ordinal|likert|ranked).*(?:keduanya|kedua variabel|dua variabel)/.test(s))return 'ordinal';
-    if(/(?:keduanya|kedua variabel|dua variabel|both variables).*(?:kategorik|kategori|categorical)|(?:kategorik|kategori|categorical).*(?:keduanya|kedua variabel|dua variabel)/.test(s))return 'categorical';
-    if(/(?:keduanya|kedua variabel|dua variabel|both variables).*(?:numerik|numeric|skala|interval|rasio)|(?:numerik|numeric|skala|interval|rasio).*(?:keduanya|kedua variabel|dua variabel)/.test(s))return 'numeric';
-    return null;
-  }
-
-  let overlay=null, statement='', goal='unclear', outcome=null, predictor=null, scale=null, step='intro';
   function close(){if(overlay){overlay.remove();overlay=null;}}
   function open(){
     if(overlay)overlay.remove();
-    statement='';goal='unclear';outcome=null;predictor=null;scale=null;step='intro';
+    statement='';
+    form=freshForm();
+    assessment=null;
+    selectedMethod=null;
+    activeDataset=AppState.get('activeDataset');
     overlay=el('div',{class:'advisor-overlay',role:'presentation'});
-    overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
+    overlay.addEventListener('click',event=>{if(event.target===overlay)close();});
     document.body.appendChild(overlay);
-    render();
+    renderIntro();
   }
   function shell(title,subtitle){
-    const box=el('section',{class:'advisor-dialog',role:'dialog','aria-modal':'true','aria-label':title});
+    const box=el('section',{class:'advisor-dialog advisor-dialog-intelligence',role:'dialog','aria-modal':'true','aria-label':title});
     const header=el('header',{class:'advisor-header'},
-      el('div',{class:'advisor-kicker'},'SOCIOSTAT · RESEARCH SUPPORT'),
+      el('div',{class:'advisor-kicker'},'SOCIOSTAT · RESEARCH INTELLIGENCE'),
       el('h2',{},title),
       el('p',{},subtitle)
     );
@@ -78,195 +60,524 @@ const ResearchGuide = (() => {
     overlay.appendChild(box);
     return {body,footer};
   }
-  function optionButton(label,description,onClick){
-    const button=el('button',{type:'button',class:'advisor-option',onclick:onClick});
-    button.append(el('strong',{},label),el('span',{},description||''));
-    return button;
+  function setFormPath(path,value){
+    const parts=String(path).split('.');
+    let target=form;
+    for(let index=0;index<parts.length-1;index++){
+      if(!target[parts[index]]||typeof target[parts[index]]!=='object')target[parts[index]]={};
+      target=target[parts[index]];
+    }
+    target[parts[parts.length-1]]=value;
   }
-  function askQuestion(title,description,options,onSelect){
-    const ui=shell(t('A few details are still needed','Masih diperlukan beberapa informasi'),t('Choose the option that best matches your research design.','Pilih jawaban yang paling sesuai dengan rancangan penelitian.'));
-    ui.body.append(el('div',{class:'advisor-progress'},t('Research design check','Pemeriksaan rancangan penelitian')));
-    ui.body.append(el('h3',{class:'advisor-question'},title),el('p',{class:'advisor-question-help'},description));
-    const list=el('div',{class:'advisor-options'});
-    options.forEach(o=>list.appendChild(optionButton(o.label,o.desc,()=>onSelect(o.value))));
-    ui.body.appendChild(list);
-    ui.footer.appendChild(el('button',{type:'button',class:'advisor-back',onclick:()=>{step='intro';render();}},t('Back','Kembali')));
+
+  function section(title,description){
+    return el('section',{class:'advisor-form-section'},
+      el('div',{class:'advisor-form-section-heading'},
+        el('h3',{},title),
+        description?el('p',{},description):null));
   }
-  function infer(){
-    goal=detectGoal(statement);
-    outcome=detectOutcome(statement);
-    predictor=detectPredictor(statement);
-    scale=detectScale(statement);
-    if(goal==='unclear'){
-      step='goal';
-      askQuestion(
-        t('What is the main purpose of your analysis?','Apa tujuan utama analisis Anda?'),
-        t('The description does not identify a clear statistical objective. Choose the closest goal.','Deskripsi belum menunjukkan tujuan statistik yang jelas. Pilih tujuan yang paling mendekati.'),
-        GOALS.map(g=>({value:g.id,label:g.label(),desc:g.hint()})),
-        v=>{goal=v;continueFlow();}
-      );
+  function addSelect(parent,key,label,options,selected,help){
+    const wrap=el('label',{class:'advisor-field'});
+    wrap.append(el('span',{class:'advisor-field-label'},label));
+    if(help)wrap.appendChild(el('small',{class:'advisor-field-help'},help));
+    const select=el('select',{class:'advisor-select','aria-label':label});
+    select.appendChild(el('option',{value:''},t('Choose an option','Pilih salah satu')));
+    options.forEach(option=>{
+      select.appendChild(el('option',{value:option.value},I18N.getLang()==='id'?option.id:option.en));
+    });
+    select.value=selected||'';
+    select.addEventListener('change',()=>{
+      setFormPath(key,select.value);
+      assessment=null;
+      if(['goal','comparisonDesign','effectAim','causalDesign','manual.outcomeKind','manual.predictorKind'].includes(key))renderDesign();
+    });
+    wrap.appendChild(select);
+    parent.appendChild(wrap);
+    return select;
+  }
+  function addInput(parent,key,label,defaultValue,opts={}){
+    const wrap=el('label',{class:'advisor-field'});
+    wrap.append(el('span',{class:'advisor-field-label'},label));
+    if(opts.help)wrap.appendChild(el('small',{class:'advisor-field-help'},opts.help));
+    const input=el('input',{class:'advisor-input',type:opts.type||'text',min:opts.min,step:opts.step||'any',placeholder:opts.placeholder||''});
+    input.value=defaultValue==null?'':String(defaultValue);
+    input.addEventListener('input',()=>{setFormPath(key,input.value);assessment=null;});
+    wrap.appendChild(input);
+    parent.appendChild(wrap);
+    return input;
+  }
+  function variableOptions(datasetProfile,filter){
+    return (datasetProfile&&datasetProfile.variables||[])
+      .filter(variable=>!filter||filter(variable))
+      .map(variable=>({
+        value:variable.name,
+        en:variable.name+' · '+variable.kind+' · '+variable.valid+' valid',
+        id:variable.name+' · '+variable.kind+' · '+variable.valid+' valid'
+      }));
+  }
+  function addVariableSelect(parent,key,label,profile,filter,selected,help){
+    const options=variableOptions(profile,filter);
+    return addSelect(parent,'variables.'+key,label,options,selected,help);
+  }
+  function addVariablePicker(parent,key,label,profile,filter,selected,minCount,help){
+    const wrap=el('div',{class:'advisor-field advisor-variable-picker'});
+    wrap.appendChild(el('span',{class:'advisor-field-label'},label));
+    if(help)wrap.appendChild(el('small',{class:'advisor-field-help'},help));
+    const current=Array.isArray(selected)?selected.slice():[];
+    const list=el('div',{class:'advisor-variable-list'});
+    const options=variableOptions(profile,filter);
+    options.forEach(option=>{
+      const variable=profile.variables.find(item=>item.name===option.value);
+      const checkbox=el('input',{type:'checkbox',value:option.value});
+      checkbox.checked=current.includes(option.value);
+      checkbox.addEventListener('change',()=>{
+        const index=current.indexOf(option.value);
+        if(checkbox.checked&&index===-1)current.push(option.value);
+        else if(!checkbox.checked&&index!==-1)current.splice(index,1);
+        setFormPath('variables.'+key,current.slice());
+        count.textContent=current.length+' '+t('selected','dipilih')+' · '+t('minimum','minimal')+' '+minCount;
+        assessment=null;
+      });
+      list.appendChild(el('label',{class:'advisor-variable-option'},
+        checkbox,
+        el('span',{class:'advisor-variable-option-copy'},
+          el('strong',{},option.value),
+          el('small',{},variable.kind+' · '+variable.valid+' '+t('valid','valid')+' · '+variable.missing+' '+t('missing','hilang')))));
+    });
+    const count=el('small',{class:'advisor-picker-count'},current.length+' '+t('selected','dipilih')+' · '+t('minimum','minimal')+' '+minCount);
+    if(!options.length)list.appendChild(el('div',{class:'advisor-empty-vars'},t(
+      'No visible variables match this requirement.',
+      'Tidak ada variabel yang terlihat dan sesuai dengan kebutuhan ini.'
+    )));
+    wrap.append(list,count);
+    parent.appendChild(wrap);
+    return wrap;
+  }
+  function addManualKind(parent,key,label,selected,includeBinary){
+    const options=KIND_OPTIONS.filter(option=>includeBinary||option.value!=='binary');
+    return addSelect(parent,'manual.'+key,label,options,selected||'numeric');
+  }
+  function renderIntro(){
+    const ui=shell(t('Research & Analysis Intelligence','Kecerdasan Penelitian & Analisis'),
+      t('Describe the research question first. Then confirm the design and variables so the method is selected for the right reason.',
+        'Ceritakan pertanyaan penelitian terlebih dahulu. Setelah itu konfirmasi rancangan dan variabel agar metode dipilih dengan alasan yang tepat.'));
+    ui.body.appendChild(el('div',{class:'advisor-principle-note'},
+      el('strong',{},t('The advisor does not decide from keywords alone.','Pemandu tidak mengambil keputusan hanya dari kata kunci.')),
+      el('span',{},t('It separates research objective, study design, measurement level, and data readiness.',
+        'Sistem membedakan tujuan penelitian, rancangan studi, tingkat pengukuran, dan kesiapan data.'))));
+    const label=el('label',{class:'advisor-field'},
+      el('span',{class:'advisor-field-label'},t('Research question or short description','Pertanyaan atau deskripsi singkat penelitian')));
+    const input=el('textarea',{class:'advisor-textarea advisor-statement',rows:'4',
+      placeholder:t('Example: Does exposure to anti-smoking content relate to stigma toward smokers among university students?',
+        'Contoh: Apakah terpaan konten antirokok berhubungan dengan stigma terhadap perokok pada mahasiswa?')});
+    input.value=statement;
+    label.appendChild(input);
+    ui.body.appendChild(label);
+    const examples=el('div',{class:'advisor-examples'});
+    [
+      t('Relationship between education and political participation','Hubungan pendidikan dengan partisipasi politik'),
+      t('Compare attitude scores before and after a program','Membandingkan skor sikap sebelum dan sesudah program'),
+      t('Predict a numeric outcome from several numeric factors','Memprediksi hasil numerik dari beberapa faktor numerik'),
+      t('Check reliability of questionnaire items','Menguji reliabilitas butir kuesioner')
+    ].forEach(example=>examples.appendChild(el('button',{type:'button',class:'advisor-example',onclick:()=>{input.value=example;statement=example;}},example)));
+    ui.body.appendChild(examples);
+    const profile=ResearchIntelligence.profileDataset(activeDataset);
+    if(profile.available){
+      ui.body.appendChild(el('div',{class:'advisor-dataset-banner'},
+        el('span',{class:'advisor-dataset-live'}),
+        el('div',{},
+          el('strong',{},profile.name),
+          el('small',{},profile.observations+' '+t('usable observations','observasi terpakai')+' · '+profile.variables.length+' '+t('variables','variabel')))));
+    }else{
+      ui.body.appendChild(el('div',{class:'advisor-dataset-banner advisor-no-dataset'},
+        el('span',{},'ⓘ'),
+        el('div',{},
+          el('strong',{},t('No active dataset','Belum ada dataset aktif')),
+          el('small',{},t('You can still explore the method logic, but variable compatibility cannot be verified until data are loaded.',
+            'Anda tetap dapat mempelajari alur pemilihan metode, tetapi kecocokan variabel belum dapat diverifikasi sebelum data dimuat.')))));
+    }
+    ui.footer.appendChild(el('button',{type:'button',class:'advisor-open',onclick:()=>{
+      statement=input.value.trim();
+      if(!statement){notify(t('Write the research question first.','Tuliskan pertanyaan penelitian terlebih dahulu.'),'warning');return;}
+      const suggested=ResearchIntelligence.detectGoal(statement);
+      form=freshForm();
+      form.goal=suggested||null;
+      renderDesign();
+    }},t('Continue to research design','Lanjutkan ke rancangan penelitian')));
+  }
+  function renderDesign(){
+    activeDataset=AppState.get('activeDataset');
+    const profile=ResearchIntelligence.profileDataset(activeDataset);
+    const ui=shell(t('Confirm the research design','Konfirmasi rancangan penelitian'),
+      t('A method depends on how variables are measured and how observations are arranged. Correct the suggested objective if needed.',
+        'Metode bergantung pada cara variabel diukur dan bagaimana observasi disusun. Ubah tujuan yang disarankan bila tidak sesuai.'));
+    ui.body.appendChild(el('div',{class:'advisor-progress'},t('STEP 1 · RESEARCH DESIGN','LANGKAH 1 · RANCANGAN PENELITIAN')));
+    const goalSection=section(t('1. Main research objective','1. Tujuan utama penelitian'),
+      t('The text is only a clue. Confirm the actual question you want to answer.',
+        'Teks hanya menjadi petunjuk. Konfirmasi pertanyaan yang benar-benar ingin dijawab.'));
+    addSelect(goalSection,'goal',t('What do you want to find out?','Apa yang ingin diketahui?'),GOALS,form.goal);
+    ui.body.appendChild(goalSection);
+
+    if(profile.available){
+      ui.body.appendChild(el('div',{class:'advisor-dataset-banner'},
+        el('span',{class:'advisor-dataset-live'}),
+        el('div',{},el('strong',{},profile.name),
+          el('small',{},profile.observations+' '+t('usable observations','observasi terpakai')+' · '+profile.variables.length+' '+t('visible variables','variabel terlihat')))));
+    }else{
+      ui.body.appendChild(el('div',{class:'advisor-dataset-banner advisor-no-dataset'},
+        el('span',{},'ⓘ'),el('div',{},el('strong',{},t('Working without a dataset','Bekerja tanpa dataset')),
+          el('small',{},t('Choose measurement types manually. The final recommendation will not be checked against real observations.',
+            'Pilih jenis pengukuran secara manual. Rekomendasi akhir belum dapat dicocokkan dengan observasi nyata.')))));
+    }
+
+    if(form.goal==='describe'){
+      const part=section(t('2. Variable to describe','2. Variabel yang akan digambarkan'),
+        t('Measurement level matters: numeric codes for categories should not be treated as scale measurements.',
+          'Tingkat pengukuran penting: kode angka untuk kategori tidak boleh otomatis diperlakukan sebagai data skala.'));
+      if(profile.available)addVariableSelect(part,'target',t('Variable','Variabel'),profile,null,form.variables.target);
+      else addManualKind(part,'targetKind',t('Variable measurement level','Tingkat pengukuran variabel'),form.manual.targetKind);
+      ui.body.appendChild(part);
+    }
+
+    if(form.goal==='relationship'){
+      const part=section(t('2. Variables in the relationship','2. Variabel dalam hubungan'),
+        t('Choose two distinct variables. The system will distinguish numeric, ordinal, and categorical pairs.',
+          'Pilih dua variabel yang berbeda. Sistem akan membedakan pasangan numerik, ordinal, dan kategorik.'));
+      if(profile.available){
+        addVariableSelect(part,'x',t('Variable X','Variabel X'),profile,null,form.variables.x);
+        addVariableSelect(part,'y',t('Variable Y','Variabel Y'),profile,null,form.variables.y);
+      }else{
+        addManualKind(part,'xKind',t('Measurement level of X','Tingkat pengukuran X'),form.manual.xKind,true);
+        addManualKind(part,'yKind',t('Measurement level of Y','Tingkat pengukuran Y'),form.manual.yKind,true);
+      }
+      addSelect(part,'relationshipPattern',t('Expected relationship shape','Bentuk hubungan yang diperkirakan'),[
+        {value:'linear',en:'Approximately linear',id:'Mendekati linear'},
+        {value:'monotonic',en:'Monotonic, not necessarily linear',id:'Monotonik, belum tentu linear'},
+        {value:'unsure',en:'Not sure yet',id:'Belum yakin'}
+      ],form.relationshipPattern);
+      ui.body.appendChild(part);
+    }
+
+    if(form.goal==='compare'){
+      const part=section(t('2. Comparison design','2. Rancangan perbandingan'),
+        t('The same people measured twice is not the same design as two independent groups.',
+          'Orang yang sama diukur dua kali berbeda dengan dua kelompok independen.'));
+      addSelect(part,'comparisonDesign',t('How are measurements arranged?','Bagaimana pengukuran disusun?'),[
+        {value:'independent',en:'Independent groups',id:'Kelompok independen'},
+        {value:'paired',en:'Two paired measurements',id:'Dua pengukuran berpasangan'},
+        {value:'repeated',en:'Three or more repeated measurements',id:'Tiga atau lebih pengukuran berulang'},
+        {value:'one_sample',en:'One sample versus a reference value',id:'Satu sampel dibandingkan nilai acuan'}
+      ],form.comparisonDesign);
+      if(form.comparisonDesign==='independent'){
+        if(profile.available){
+          addVariableSelect(part,'outcome',t('Outcome variable (Y)','Variabel hasil (Y)'),profile,null,form.variables.outcome);
+          addVariableSelect(part,'group',t('Grouping variable (X)','Variabel kelompok (X)'),profile,null,form.variables.group);
+        }else{
+          addManualKind(part,'outcomeKind',t('Outcome measurement level','Tingkat pengukuran hasil'),form.outcomeKind,true);
+          addSelect(part,'groupCount',t('Number of independent groups','Jumlah kelompok independen'),[
+            {value:'two',en:'Exactly two groups',id:'Tepat dua kelompok'},
+            {value:'threeplus',en:'Three or more groups',id:'Tiga atau lebih kelompok'}
+          ],form.groupCount);
+        }
+        addSelect(part,'distribution',t('How does the numeric outcome look?','Bagaimana bentuk variabel hasil numerik?'),[
+          {value:'parametric',en:'Roughly symmetric, no severe outliers',id:'Kurang lebih simetris, tanpa pencilan berat'},
+          {value:'ordinal_or_skewed',en:'Ordinal or strongly skewed',id:'Ordinal atau sangat menceng'},
+          {value:'unsure',en:'Not sure; I need to inspect it',id:'Belum yakin; perlu diperiksa'}
+        ],form.distribution);
+      }else if(form.comparisonDesign==='paired'||form.comparisonDesign==='repeated'){
+        if(profile.available)addVariablePicker(part,'measurements',form.comparisonDesign==='paired'
+          ?t('Before and after variables','Variabel sebelum dan sesudah')
+          :t('Repeated-measure variables','Variabel pengukuran berulang'),
+          profile,variable=>variable.kind==='numeric'||variable.kind==='ordinal',form.variables.measurements,
+          form.comparisonDesign==='paired'?2:3,
+          t('Choose variables from the same participants or matched units.','Pilih variabel dari peserta atau unit yang sama/berpasangan.'));
+        else{
+          addManualKind(part,'outcomeKind',t('Measurement level','Tingkat pengukuran'),form.outcomeKind,true);
+          addInput(part,'manual.measurementCount',t('Number of measurements','Jumlah pengukuran'),form.manual.measurementCount|| (form.comparisonDesign==='paired'?2:3),{type:'number',min:2});
+          addSelect(part,'distribution',t('Distribution of paired differences','Distribusi selisih pengukuran'),[
+            {value:'parametric',en:'Roughly symmetric',id:'Kurang lebih simetris'},
+            {value:'ordinal_or_skewed',en:'Ordinal or strongly skewed',id:'Ordinal atau sangat menceng'},
+            {value:'unsure',en:'Not sure',id:'Belum yakin'}
+          ],form.distribution);
+        }
+      }else if(form.comparisonDesign==='one_sample'){
+        if(profile.available)addVariableSelect(part,'outcome',t('Numeric variable','Variabel numerik'),profile,variable=>variable.kind==='numeric',form.variables.outcome);
+        else addManualKind(part,'outcomeKind',t('Outcome measurement level','Tingkat pengukuran hasil'),form.outcomeKind);
+        addInput(part,'referenceValue',t('Reference value','Nilai acuan'),form.referenceValue,{type:'number',help:t('Example: compare a sample mean with 50.','Contoh: membandingkan rata-rata sampel dengan 50.')});
+      }
+      ui.body.appendChild(part);
+    }
+
+    if(form.goal==='effect'){
+      const part=section(t('2. Outcome and predictors','2. Variabel hasil dan prediktor'),
+        t('“Effect” in a research title does not automatically mean that a statistical model proves causality.',
+          'Kata “pengaruh” dalam judul penelitian tidak otomatis berarti model statistik membuktikan kausalitas.'));
+      if(profile.available){
+        addVariableSelect(part,'outcome',t('Outcome variable (Y)','Variabel hasil (Y)'),profile,null,form.variables.outcome);
+        addVariablePicker(part,'predictors',t('Predictor variable(s) (X)','Variabel prediktor (X)'),profile,null,form.variables.predictors,1);
+      }else{
+        addManualKind(part,'outcomeKind',t('Measurement level of Y','Tingkat pengukuran Y'),form.manual.outcomeKind||form.outcomeKind,true);
+        if(form.manual.outcomeKind==='binary')addSelect(part,'manual.binaryCoding',t('How is the event category coded?','Bagaimana kategori kejadian dikodekan?'),[
+          {value:'zero_one',en:'0 = no / non-event, 1 = yes / event',id:'0 = tidak / bukan kejadian, 1 = ya / kejadian'},
+          {value:'other',en:'Other coding / not sure',id:'Kode lain / belum yakin'}
+        ],form.manual.binaryCoding||'');
+        addManualKind(part,'predictorKind',t('Measurement level of X','Tingkat pengukuran X'),form.manual.predictorKind||form.predictorKind,true);
+        addInput(part,'manual.predictorCount',t('Number of predictors','Jumlah prediktor'),form.manual.predictorCount||1,{type:'number',min:1});
+        if(['categorical','ordinal'].includes(form.manual.predictorKind||form.predictorKind))addSelect(part,'manual.groupCount',t('Number of categories in the predictor','Jumlah kategori pada prediktor'),[
+          {value:'two',en:'Two categories',id:'Dua kategori'},
+          {value:'threeplus',en:'Three or more categories',id:'Tiga kategori atau lebih'}
+        ],form.manual.groupCount||'');
+      }
+      addSelect(part,'effectAim',t('What is the aim of the model?','Apa tujuan model?'),[
+        {value:'association',en:'Estimate an adjusted association',id:'Mengestimasi hubungan terkontrol'},
+        {value:'prediction',en:'Predict an outcome',id:'Memprediksi hasil'},
+        {value:'causal',en:'Support a causal claim',id:'Mendukung klaim kausal'}
+      ],form.effectAim);
+      if(form.effectAim==='causal')addSelect(part,'causalDesign',t('What is the study design?','Apa rancangan penelitiannya?'),[
+        {value:'observational',en:'Observational (survey / non-randomized)',id:'Observasional (survei / tidak diacak)'},
+        {value:'quasi_experimental',en:'Quasi-experimental',id:'Kuasi-eksperimental'},
+        {value:'randomized',en:'Randomized experiment',id:'Eksperimen dengan pengacakan'}
+      ],form.causalDesign);
+      ui.body.appendChild(part);
+    }
+
+    if(form.goal==='reliability'||form.goal==='factor'||form.goal==='cluster'){
+      const part=section(form.goal==='reliability'?t('2. Scale items','2. Butir skala'):
+        form.goal==='factor'?t('2. Indicators for factor analysis','2. Indikator untuk analisis faktor'):
+        t('2. Variables for clustering','2. Variabel untuk klaster'),
+        form.goal==='reliability'
+          ?t('Select items intended to measure the same construct.','Pilih butir yang dimaksudkan untuk mengukur konstruk yang sama.')
+          :form.goal==='factor'
+            ?t('Select numeric indicators that are theoretically related.','Pilih indikator numerik yang secara teoretis saling berhubungan.')
+            :t('Select numeric features that describe the cases you want to group.','Pilih fitur numerik yang menggambarkan kasus yang ingin dikelompokkan.'));
+      const min=form.goal==='reliability'?2:form.goal==='factor'?3:2;
+      if(profile.available)addVariablePicker(part,'items',t('Variables','Variabel'),profile,
+        variable=>form.goal==='cluster'?variable.kind==='numeric':(variable.kind==='numeric'||variable.kind==='ordinal'),form.variables.items,min);
+      else{
+        addInput(part,'manual.'+(form.goal==='reliability'?'itemCount':'variableCount'),t('Number of numeric variables','Jumlah variabel numerik'),(form.goal==='reliability'?form.manual.itemCount:form.manual.variableCount)||min,{type:'number',min});
+        if(form.goal==='factor'||form.goal==='cluster')addInput(part,'manual.sampleSize',t('Approximate sample size','Perkiraan ukuran sampel'),form.manual.sampleSize||'',{type:'number',min:1});
+      }
+      if(form.goal==='cluster')addInput(part,'manual.clusterCount',t('Number of clusters (k)','Jumlah klaster (k)'),form.manual.clusterCount||3,{type:'number',min:2});
+      ui.body.appendChild(part);
+    }
+
+    if(form.goal==='survival'){
+      const part=section(t('2. Time and event variables','2. Variabel waktu dan kejadian'),
+        t('Survival analysis must distinguish event cases from right-censored observations.',
+          'Analisis survival harus membedakan kasus kejadian dan observasi yang tersensor.'));
+      if(profile.available){
+        addVariableSelect(part,'time',t('Time-to-event variable','Variabel waktu hingga kejadian'),profile,null,form.variables.time);
+        addVariableSelect(part,'event',t('Event indicator (0 = censored, 1 = event)','Indikator kejadian (0 = tersensor, 1 = kejadian)'),profile,null,form.variables.event);
+        addVariableSelect(part,'group',t('Optional group variable','Variabel kelompok (opsional)'),profile,null,form.variables.group);
+      }else{
+        addSelect(part,'manual.timeKind',t('Time variable type','Tipe variabel waktu'),[
+          {value:'numeric',en:'Numeric / duration',id:'Numerik / durasi'},
+          {value:'date',en:'Date/time',id:'Tanggal/waktu'}
+        ],form.manual.timeKind||'numeric');
+        addSelect(part,'manual.eventCoding',t('Event indicator coding','Pengodean indikator kejadian'),[
+          {value:'zero_one',en:'0 = censored, 1 = event',id:'0 = tersensor, 1 = kejadian'},
+          {value:'other',en:'Other / not sure',id:'Lainnya / belum yakin'}
+        ],form.manual.eventCoding||'zero_one');
+      }
+      ui.body.appendChild(part);
+    }
+
+    if(!form.goal){
+      ui.body.appendChild(el('div',{class:'advisor-block-note'},
+        t('Choose a research objective to see the relevant design questions.','Pilih tujuan penelitian untuk menampilkan pertanyaan rancangan yang relevan.')));
+    }
+    ui.body.appendChild(el('div',{class:'advisor-privacy-note'},
+      t('The advisor reads variable definitions and stored values to check basic compatibility. It does not edit the dataset.',
+        'Pemandu membaca definisi variabel dan nilai tersimpan untuk memeriksa kecocokan dasar. Dataset tidak diubah.')));
+    ui.footer.append(
+      el('button',{type:'button',class:'advisor-back',onclick:renderIntro},t('Back','Kembali')),
+      el('button',{type:'button',class:'advisor-open',onclick:runAssessment},t('Assess method fit','Nilai kecocokan metode'))
+    );
+  }
+
+  function runAssessment(){
+    activeDataset=AppState.get('activeDataset');
+    assessment=ResearchIntelligence.assess(form,activeDataset);
+    selectedMethod=assessment.primary?assessment.primary.id:null;
+    renderAssessment();
+  }
+  function findCandidate(id){
+    if(!assessment)return null;
+    return [assessment.primary,...(assessment.alternatives||[])].filter(Boolean).find(candidate=>candidate.id===id)||null;
+  }
+  function methodLabel(candidate){
+    return I18N.getLang()==='id'?candidate.label.id:candidate.label.en;
+  }
+  function textFor(item){
+    if(!item)return '';
+    return I18N.getLang()==='id'?item.id:item.en;
+  }
+  function openMethod(candidate){
+    if(!candidate)return;
+    activeDataset=AppState.get('activeDataset');
+    const profile=ResearchIntelligence.profileDataset(activeDataset);
+    if(!profile.available){
+      close();
+      notify(t('Load a dataset before running a procedure.','Muat dataset terlebih dahulu sebelum menjalankan prosedur.'),'info');
+      App.navigate('data');
       return;
     }
-    continueFlow();
+    const p=candidate.parameters||{};
+    const D=AnalysisDialogs;
+    close();
+    const variableNames=form.variables||{};
+    switch(candidate.dialog){
+      case 'openFrequencies': D.openFrequencies(p.variables||[]); break;
+      case 'openDescriptives': D.openDescriptives(p.variables||[]); break;
+      case 'openCrosstabs': D.openCrosstabs(p.row_variable,p.column_variable); break;
+      case 'openCorrelation': D.openCorrelation(p.method,p.variables||[]); break;
+      case 'openOneSampleT': D.openOneSampleT(p.variables||[],p.referenceValue); break;
+      case 'openIndepT': D.openIndepT(p.outcome,p.group,p.group1,p.group2); break;
+      case 'openPairedT': D.openPairedT(p.before,p.after); break;
+      case 'openOneWayANOVA': D.openOneWayANOVA(p.outcome,p.group); break;
+      case 'openLinearRegression': D.openLinearRegression(p.outcome,p.predictors||[]); break;
+      case 'openLogisticRegression': D.openLogisticRegression(p.outcome,p.predictors||[]); break;
+      case 'openReliability': D.openReliability(p.items||[]); break;
+      case 'openFactorAnalysis': D.openFactorAnalysis(p.variables||[],p.extraction||'paf'); break;
+      case 'openNonparametric': D.openNonparametric(p.test,p); break;
+      case 'openKMeans': D.openKMeans(p.variables||[],p.k||3); break;
+      case 'openKaplanMeier': D.openKaplanMeier(p.time,p.event,p.group); break;
+      default:
+        notify(t('The selected procedure is not connected yet.','Prosedur terpilih belum terhubung.'),'warning');
+    }
   }
-  function continueFlow(){
-    if(goal==='reliability')return recommend('reliability');
-    if(goal==='factor')return recommend('factor');
-    if(goal==='cluster')return recommend('cluster');
-    if(goal==='describe'){
-      if(!scale)return askQuestion(
-        t('What type of variable are you describing?','Apa jenis variabel yang ingin Anda gambarkan?'),
-        t('This determines whether a frequency table or numerical summary is more appropriate.','Pilihan ini menentukan apakah tabel frekuensi atau ringkasan numerik lebih sesuai.'),
-        [
-          {value:'categorical',label:t('Categorical','Kategorik'),desc:t('Examples: religion, occupation, region','Contoh: agama, pekerjaan, wilayah')},
-          {value:'numeric',label:t('Numeric / scale','Numerik / skala'),desc:t('Examples: age, income, index score','Contoh: usia, pendapatan, skor indeks')}
-        ],v=>{scale=v;recommend(v==='categorical'?'frequencies':'descriptives');});
-      return recommend(scale==='categorical'?'frequencies':'descriptives');
-    }
-    if(goal==='relationship'){
-      if(!scale)return askQuestion(
-        t('What are the measurement types of the two variables?','Bagaimana jenis pengukuran kedua variabel?'),
-        t('Select the closest description. If they differ, choose the categorical option when both are categories.','Pilih gambaran yang paling sesuai. Jika berbeda, pilih opsi kategorik apabila keduanya berupa kategori.'),
-        [
-          {value:'numeric',label:t('Both numeric / scale','Keduanya numerik / skala'),desc:t('Examples: education score and income','Contoh: skor pendidikan dan pendapatan')},
-          {value:'ordinal',label:t('Ordinal / ranked','Ordinal / berperingkat'),desc:t('Examples: Likert responses or rankings','Contoh: jawaban Likert atau peringkat')},
-          {value:'categorical',label:t('Both categorical','Keduanya kategorik'),desc:t('Examples: occupation and region','Contoh: pekerjaan dan wilayah')}
-        ],v=>{scale=v;recommend(v==='categorical'?'crosstabs':v==='ordinal'?'spearman':'correlation');});
-      return recommend(scale==='categorical'?'crosstabs':scale==='ordinal'?'spearman':'correlation');
-    }
-    if(goal==='compare'){
-      if(!outcome)return askQuestion(
-        t('What type of outcome are you comparing?','Apa jenis variabel hasil yang dibandingkan?'),
-        t('The comparison test depends on whether the outcome is numeric, ordinal, or categorical.','Uji perbedaan bergantung pada apakah variabel hasil bersifat numerik, ordinal, atau kategorik.'),
-        [
-          {value:'numeric',label:t('Numeric / scale','Numerik / skala'),desc:t('Examples: income, age, attitude score, index','Contoh: pendapatan, usia, skor sikap, indeks')},
-          {value:'ordinal',label:t('Ordinal / ranked','Ordinal / berperingkat'),desc:t('Examples: ordered levels or Likert scale','Contoh: jenjang terurut atau skala Likert')},
-          {value:'categorical',label:t('Categorical','Kategorik'),desc:t('Examples: yes/no, occupation type, region','Contoh: ya/tidak, jenis pekerjaan, wilayah')}
-        ],v=>{outcome=v;continueFlow();});
-      if(outcome==='categorical')return recommend('crosstabs');
-      if(outcome==='ordinal'){
-        if(!predictor)return askQuestion(
-          t('How are the groups or measurements arranged?','Bagaimana susunan kelompok atau pengukurannya?'),
-          t('Select how many groups or repeated measurements you have.','Pilih jumlah kelompok atau pengukuran berulang.'),
-          [
-            {value:'two',label:t('Two independent groups','Dua kelompok independen'),desc:t('Different participants in each group','Peserta berbeda pada setiap kelompok')},
-            {value:'paired',label:t('Paired / before and after','Berpasangan / sebelum dan sesudah'),desc:t('The same participants are measured twice','Peserta yang sama diukur dua kali')},
-            {value:'threeplus',label:t('Three or more groups','Tiga atau lebih kelompok'),desc:t('Independent groups','Kelompok independen')}
-          ],v=>{predictor=v;recommend('nonparametric');});
-        return recommend('nonparametric');
+  function candidateCard(candidate,isPrimary){
+    const card=el('article',{class:'advisor-method-card'+(isPrimary?' is-primary':'')});
+    const top=el('div',{class:'advisor-method-top'},
+      el('div',{},el('span',{class:'advisor-method-kicker'},isPrimary?t('MAIN RECOMMENDATION','REKOMENDASI UTAMA'):t('ALTERNATIVE','ALTERNATIF')),
+        el('h3',{},methodLabel(candidate))),
+      el('span',{class:'advisor-method-status'},isPrimary?t('Recommended','Disarankan'):t('Alternative','Alternatif')));
+    card.appendChild(top);
+    card.appendChild(el('p',{class:'advisor-method-reason'},textFor(candidate.why)));
+    if(candidate.caution)card.appendChild(el('div',{class:'advisor-method-caution'},
+      el('strong',{},t('Important considerations','Hal yang perlu diperhatikan')),
+      el('p',{},textFor(candidate.caution))));
+    card.appendChild(el('button',{type:'button',class:isPrimary?'advisor-open':'advisor-back',onclick:()=>openMethod(candidate)},
+      t('Use this procedure','Gunakan prosedur ini')));
+    return card;
+  }
+  function renderAssessment(){
+    const ui=shell(t('Method assessment','Penilaian metode'),
+      t('Read why the method fits, what must be checked, and what the current engine cannot do.',
+        'Pelajari alasan kecocokan metode, hal yang perlu diperiksa, dan batas kemampuan mesin statistik saat ini.'));
+    ui.body.appendChild(el('div',{class:'advisor-progress'},t('STEP 2 · RECOMMENDATION','LANGKAH 2 · REKOMENDASI')));
+    const statusLabel=assessment.status==='ready'?t('Basic fit identified','Kecocokan dasar ditemukan'):
+      assessment.status==='review'?t('Fit identified · review assumptions','Kecocokan ditemukan · tinjau asumsi'):
+      assessment.status==='blocked'?t('No safe recommendation yet','Belum ada rekomendasi yang aman'):
+      t('More information needed','Informasi tambahan diperlukan');
+    const status=el('div',{class:'advisor-readiness advisor-readiness-'+assessment.status},
+      el('strong',{},statusLabel),
+      el('span',{},assessment.status==='ready'
+        ?t('Required inputs and basic data types are compatible.','Input wajib dan tipe data dasar sudah sesuai.')
+        :assessment.status==='review'
+          ?t('A procedure can be suggested, but the listed checks still matter.','Prosedur dapat disarankan, tetapi hal yang tercantum tetap perlu diperiksa.')
+          :t('The current information or data do not support a reliable procedure choice.','Informasi atau data saat ini belum mendukung pemilihan prosedur yang dapat dipercaya.')));
+    ui.body.appendChild(status);
+    if(assessment.dataset.available){
+      const s=assessment.dataset;
+      ui.body.appendChild(el('div',{class:'advisor-dataset-summary'},
+        el('strong',{},s.name),
+        el('span',{},s.observations+' '+t('usable observations','observasi terpakai')),
+        el('span',{},s.variables.length+' '+t('visible variables','variabel terlihat')),
+        assessment.completeCases!=null?el('span',{},assessment.completeCases+' '+t('complete cases for selected variables','kasus lengkap pada variabel terpilih')):null));
+      const selected=(assessment.selectedVariables||[]).map(name=>s.variables.find(variable=>variable.name===name)).filter(Boolean);
+      if(selected.length){
+        const list=el('div',{class:'advisor-selected-profile-list'});
+        selected.forEach(variable=>list.appendChild(el('div',{class:'advisor-selected-profile'},
+          el('strong',{},variable.name),
+          el('span',{},variable.kind+' · '+variable.valid+' '+t('valid','valid')+' · '+variable.missing+' '+t('missing','hilang')+
+            ' · '+variable.distinctCount+' '+t('distinct','nilai unik')))));
+        ui.body.appendChild(list);
       }
-      if(!predictor)return askQuestion(
-        t('How are the groups or measurements arranged?','Bagaimana susunan kelompok atau pengukurannya?'),
-        t('Choose based on the number of groups and whether the same people are measured more than once.','Pilih berdasarkan jumlah kelompok dan apakah orang yang sama diukur lebih dari sekali.'),
-        [
-          {value:'two',label:t('Two independent groups','Dua kelompok independen'),desc:t('Different participants in each group','Peserta berbeda pada setiap kelompok')},
-          {value:'paired',label:t('Paired / before and after','Berpasangan / sebelum dan sesudah'),desc:t('The same participants are measured twice','Peserta yang sama diukur dua kali')},
-          {value:'threeplus',label:t('Three or more independent groups','Tiga atau lebih kelompok independen'),desc:t('Different participants across groups','Peserta berbeda pada beberapa kelompok')}
-        ],v=>{predictor=v;recommend(v==='two'?'independent-t':v==='paired'?'paired-t':'anova');});
-      return recommend(predictor==='two'?'independent-t':predictor==='paired'?'paired-t':'anova');
+    }else{
+      ui.body.appendChild(el('div',{class:'advisor-no-dataset-note'},
+        t('This recommendation is based on the design you described only. Load a dataset to verify variable types and usable cases.',
+          'Rekomendasi ini hanya didasarkan pada rancangan yang Anda jelaskan. Muat dataset untuk memeriksa tipe variabel dan kasus yang dapat digunakan.')));
     }
-    if(goal==='effect'){
-      if(!outcome)return askQuestion(
-        t('What type of outcome is Y?','Apa jenis variabel hasil Y?'),
-        t('The outcome variable determines the model family.','Jenis variabel hasil menentukan keluarga model yang digunakan.'),
-        [
-          {value:'numeric',label:t('Numeric / continuous score','Skor numerik / kontinu'),desc:t('Examples: income, attitude score, index','Contoh: pendapatan, skor sikap, indeks')},
-          {value:'binary',label:t('Binary outcome (yes/no)','Hasil biner (ya/tidak)'),desc:t('Examples: employed/unemployed, pass/fail','Contoh: bekerja/tidak, lulus/gagal')},
-          {value:'categorical',label:t('More than two categories','Lebih dari dua kategori'),desc:t('Examples: type of occupation or choice','Contoh: jenis pekerjaan atau pilihan')}
-        ],v=>{outcome=v;continueFlow();});
-      if(outcome==='binary')return recommend('logistic');
-      if(outcome==='categorical')return askQuestion(
-        t('Is Y a nominal category with no natural order?','Apakah Y merupakan kategori nominal tanpa urutan?'),
-        t('SOCIOSTAT does not yet include multinomial regression. A cross-tabulation can examine association, but it does not replace a multivariable multinomial model.','SOCIOSTAT belum menyediakan regresi multinomial. Tabulasi silang dapat memeriksa asosiasi, tetapi tidak menggantikan model multinomial multivariabel.'),
-        [
-          {value:'crosstabs',label:t('Yes, examine categorical association','Ya, periksa asosiasi kategorik'),desc:t('Use Crosstabs and Chi-Square','Gunakan tabulasi silang dan Chi-Square')},
-          {value:'cancel',label:t('Not sure / need another method','Belum yakin / perlu metode lain'),desc:t('Return to the description and clarify the outcome','Kembali ke deskripsi dan perjelas variabel hasil')}
-        ],v=>v==='crosstabs'?recommend('crosstabs'):render());
-      if(!predictor)return askQuestion(
-        t('What kind of predictor X do you have?','Apa bentuk variabel prediktor X?'),
-        t('This distinguishes regression from tests comparing group means.','Pilihan ini membedakan regresi dari uji perbedaan rata-rata kelompok.'),
-        [
-          {value:'numeric',label:t('One or more numeric predictors','Satu atau lebih prediktor numerik'),desc:t('Estimate the relationship between numeric X and Y','Estimasi hubungan X numerik dengan Y')},
-          {value:'two',label:t('Two independent groups','Dua kelompok independen'),desc:t('Compare a numeric outcome between two groups','Bandingkan hasil numerik antara dua kelompok')},
-          {value:'paired',label:t('Same participants before and after','Peserta yang sama sebelum dan sesudah'),desc:t('Compare two repeated measurements','Bandingkan dua pengukuran berulang')},
-          {value:'threeplus',label:t('Three or more groups','Tiga atau lebih kelompok'),desc:t('Compare a numeric outcome across groups','Bandingkan hasil numerik di beberapa kelompok')}
-        ],v=>{predictor=v;recommend(v==='numeric'?'linear':v==='two'?'independent-t':v==='paired'?'paired-t':'anova');});
-      return recommend(predictor==='numeric'?'linear':predictor==='two'?'independent-t':predictor==='paired'?'paired-t':'anova');
+
+    if(assessment.primary){
+      const primary=findCandidate(selectedMethod)||assessment.primary;
+      ui.body.appendChild(candidateCard(primary,true));
+      if(assessment.alternatives.length){
+        const altSection=section(t('Other reasonable options','Pilihan lain yang masuk akal'),
+          t('Choose an alternative when its assumptions or research purpose fit better.',
+            'Pilih alternatif ketika asumsi atau tujuan penelitiannya lebih sesuai.'));
+        assessment.alternatives.forEach(candidate=>{
+          const item=candidateCard(candidate,false);
+          altSection.appendChild(item);
+        });
+        ui.body.appendChild(altSection);
+      }
     }
-  }
-  const METHODS={
-    frequencies:{label:'Frequencies',reason:['Use frequencies to summarize category counts and percentages.','Gunakan frekuensi untuk merangkum jumlah dan persentase setiap kategori.'],fn:()=>AnalysisDialogs.openFrequencies(),caveat:['For numeric variables with many distinct values, consider a descriptive summary or grouping.','Untuk variabel numerik dengan banyak nilai berbeda, pertimbangkan ringkasan deskriptif atau pengelompokan.']},
-    descriptives:{label:'Descriptive Statistics',reason:['Use descriptive statistics for mean, median, spread, and distribution summaries.','Gunakan statistik deskriptif untuk mean, median, penyebaran, dan ringkasan distribusi.'],fn:()=>AnalysisDialogs.openDescriptives()},
-    correlation:{label:'Pearson Correlation',reason:['Pearson summarizes linear association between two numeric variables.','Pearson merangkum hubungan linear antara dua variabel numerik.'],fn:()=>AnalysisDialogs.openCorrelation(),caveat:['Check linearity and influential outliers. Correlation does not establish causation.','Periksa linearitas dan pencilan berpengaruh. Korelasi tidak membuktikan sebab-akibat.']},
-    spearman:{label:'Spearman Correlation',reason:['Spearman is suitable for ranked or ordinal data and monotonic relationships.','Spearman sesuai untuk data peringkat atau ordinal dan hubungan monotonik.'],fn:()=>AnalysisDialogs.openCorrelation('spearman'),caveat:['Select Spearman in the correlation dialog.','Pilih Spearman pada dialog korelasi.']},
-    crosstabs:{label:'Crosstabs + Chi-Square',reason:['Cross-tabulation and Chi-Square examine association between categorical variables.','Tabulasi silang dan Chi-Square memeriksa asosiasi antarvariabel kategorik.'],fn:()=>AnalysisDialogs.openCrosstabs(),caveat:['Check expected cell counts and the independence of observations.','Periksa frekuensi harapan sel dan independensi observasi.']},
-    'independent-t':{label:'Independent-Samples T-Test',reason:['Use this to compare the mean of a numeric outcome across two independent groups.','Gunakan metode ini untuk membandingkan rata-rata hasil numerik pada dua kelompok independen.'],fn:()=>AnalysisDialogs.openIndepT()},
-    'paired-t':{label:'Paired-Samples T-Test',reason:['Use this to compare two measurements from the same participants or matched units.','Gunakan metode ini untuk membandingkan dua pengukuran dari peserta atau unit yang berpasangan.'],fn:()=>AnalysisDialogs.openPairedT()},
-    anova:{label:'One-Way ANOVA',reason:['Use this to compare a numeric outcome across three or more independent groups.','Gunakan metode ini untuk membandingkan hasil numerik pada tiga atau lebih kelompok independen.'],fn:()=>AnalysisDialogs.openOneWayANOVA()},
-    linear:{label:'Linear Regression',reason:['Linear regression models a numeric outcome using one or more predictors.','Regresi linear memodelkan hasil numerik menggunakan satu atau lebih prediktor.'],fn:()=>AnalysisDialogs.openLinearRegression(),caveat:['Check linearity, independence, homoscedasticity, residual behavior, and influential observations. An association alone does not prove a causal effect.','Periksa linearitas, independensi, homoskedastisitas, perilaku residual, dan observasi berpengaruh. Hubungan statistik saja tidak membuktikan pengaruh kausal.']},
-    logistic:{label:'Binary Logistic Regression',reason:['Binary logistic regression models a two-category outcome, usually coded 0 and 1.','Regresi logistik biner memodelkan hasil dengan dua kategori, biasanya dikodekan 0 dan 1.'],fn:()=>AnalysisDialogs.openLogisticRegression(),caveat:['Verify the outcome coding and ensure the predictors are suitable. The current procedure expects a binary numeric outcome.','Periksa pengodean variabel hasil dan kesesuaian prediktor. Prosedur saat ini mengharapkan hasil numerik biner.']},
-    reliability:{label:'Reliability (Cronbach’s Alpha)',reason:['Cronbach’s Alpha summarizes internal consistency across scale items.','Cronbach’s Alpha merangkum konsistensi internal antarbutir skala.'],fn:()=>AnalysisDialogs.openReliability(),caveat:['Reverse-code negatively worded items. Alpha does not prove validity or unidimensionality.','Balik skor butir negatif. Alpha tidak membuktikan validitas atau unidimensionalitas.']},
-    factor:{label:'Exploratory Factor Analysis',reason:['Exploratory Factor Analysis explores latent dimensions behind a set of measured items.','Analisis Faktor Eksploratori mengeksplorasi dimensi laten di balik sejumlah butir terukur.'],fn:()=>AnalysisDialogs.openFactorAnalysis()},
-    cluster:{label:'K-Means Cluster Analysis',reason:['K-Means groups cases based on similarity across numeric variables.','K-Means mengelompokkan kasus berdasarkan kemiripan pada variabel numerik.'],fn:()=>AnalysisDialogs.openKMeans(),caveat:['Scale variables consistently and choose the number of clusters based on substantive and diagnostic considerations.','Samakan skala variabel dan tentukan jumlah klaster berdasarkan pertimbangan substantif serta diagnostik.']}
-  };
-  const ID_METHOD_LABELS = {
-    Frequencies:'Frekuensi',
-    'Descriptive Statistics':'Statistik Deskriptif',
-    'Independent-Samples T-Test':'Uji t Dua Sampel Independen',
-    'Paired-Samples T-Test':'Uji t Berpasangan',
-    'One-Way ANOVA':'ANOVA Satu Arah',
-    'Pearson / Spearman Correlation':'Korelasi Pearson / Spearman',
-    'Crosstabs + Chi-Square':'Tabulasi Silang + Chi-Square',
-    'Linear Regression':'Regresi Linear',
-    'Logistic Regression':'Regresi Logistik',
-    'Reliability Analysis (Cronbach’s Alpha)':'Reliabilitas (Cronbach Alpha)',
-    'Exploratory Factor Analysis':'Analisis Faktor Eksploratori',
-    'K-Means Cluster Analysis':'Analisis Klaster K-Means',
-    'Kaplan-Meier Survival Analysis':'Analisis Survival Kaplan-Meier'
-  };
-  function recommend(method){
-    step='result';
-    const data=METHODS[method];
-    if(!data)return render();
-    const methodLabel=I18N.getLang()==='id'?(ID_METHOD_LABELS[data.label]||data.label):data.label;
-    const ui=shell(t('Recommended procedure','Prosedur yang direkomendasikan'),t('This recommendation is based on your stated objective and selected data characteristics.','Rekomendasi ini didasarkan pada tujuan yang Anda ceritakan dan karakteristik data yang dipilih.'));
-    ui.body.append(
-      el('div',{class:'advisor-recommendation-label'},t('SUGGESTED METHOD','METODE YANG DISARANKAN')),
-      el('h3',{class:'advisor-recommendation-title'},methodLabel),
-      el('p',{class:'advisor-recommendation-reason'},data.reason[I18N.getLang()==='id'?1:0])
-    );
-    const caveat=data.caveat;
-    if(caveat)ui.body.appendChild(el('div',{class:'advisor-caveat'},el('strong',{},t('Check before running','Periksa sebelum menjalankan')),el('p',{},caveat[I18N.getLang()==='id'?1:0])));
-    ui.body.appendChild(el('div',{class:'advisor-context'},t('Your description','Deskripsi Anda')+': '+statement));
+    if(assessment.issues.length){
+      const issueBox=section(t('What must be clarified or corrected','Hal yang perlu diperjelas atau diperbaiki'),
+        t('These are blockers, not cosmetic warnings. Resolve them before opening the procedure.',
+          'Ini merupakan penghambat, bukan sekadar peringatan tampilan. Selesaikan sebelum membuka prosedur.'));
+      assessment.issues.forEach(issue=>issueBox.appendChild(el('div',{class:'advisor-issue-item'},'• '+textFor(issue))));
+      ui.body.appendChild(issueBox);
+    }
+    if(assessment.cautions.length){
+      const cautionBox=section(t('Data and design checks','Pemeriksaan data dan rancangan'),
+        t('These checks help prevent a technically successful but substantively misleading analysis.',
+          'Pemeriksaan ini mencegah analisis yang berhasil secara teknis tetapi menyesatkan secara substantif.'));
+      assessment.cautions.forEach(caution=>cautionBox.appendChild(el('div',{class:'advisor-caution-item advisor-caution-'+caution.level},textFor(caution))));
+      ui.body.appendChild(cautionBox);
+    }
+    if(form.goal==='effect'&&form.effectAim==='causal'){
+      ui.body.appendChild(el('div',{class:'advisor-causal-note'},
+        el('strong',{},t('Causal interpretation needs more than regression.','Penafsiran kausal membutuhkan lebih dari regresi.')),
+        el('p',{},t('The selected procedure estimates a model under its assumptions. It does not, by itself, eliminate confounding, reverse causality, selection bias, or measurement error.',
+          'Prosedur terpilih mengestimasi model berdasarkan asumsi tertentu. Regresi tidak dengan sendirinya menghilangkan perancu, kausalitas terbalik, bias seleksi, atau kesalahan pengukuran.'))));
+    }
+    if(assessment.dataset.available&&assessment.cautions.some(item=>/missing value|nilai hilang/i.test(item.en+' '+item.id))){
+      ui.body.appendChild(el('button',{type:'button',class:'advisor-quality-link',onclick:()=>{
+        close();App.navigate('quality');
+      }},t('Review Data Quality first →','Periksa Kualitas Data terlebih dahulu →')));
+    }
+    ui.body.appendChild(el('div',{class:'advisor-explanation-note'},
+      t('Why this recommendation? The system checks the research objective, measurement level, independent/paired design, selected variable types, and basic case availability. It does not infer a causal claim or treat a non-significant test as proof of an assumption.',
+        'Mengapa metode ini dipilih? Sistem memeriksa tujuan penelitian, tingkat pengukuran, rancangan independen/berpasangan, tipe variabel terpilih, dan ketersediaan kasus dasar. Sistem tidak menyimpulkan klaim kausal atau menganggap hasil uji tidak signifikan sebagai bukti terpenuhinya asumsi.')));
     ui.footer.append(
-      el('button',{type:'button',class:'advisor-back',onclick:()=>{step='intro';render();}},t('Edit description','Ubah deskripsi')),
-      el('button',{type:'button',class:'advisor-open',onclick:()=>{
-        close();
-        const ds=AppState.get('activeDataset');
-        const ready=ds&&Array.isArray(ds.variables)&&ds.variables.length&&Array.isArray(ds.cases)&&
-          (typeof AnalysisEligibility==='undefined'||AnalysisEligibility.getActualCaseCount(ds)>0);
-        if(!ready){
-          notify(t('Recommendation saved for this session. Import a dataset, then reopen the advisor to run the procedure.','Rekomendasi sudah ditampilkan. Impor dataset, lalu buka kembali pemandu untuk menjalankan prosedur.'),'info');
-          App.navigate('data');
-          return;
-        }
-        data.fn();
-      }},t('Open this procedure','Buka prosedur ini'))
+      el('button',{type:'button',class:'advisor-back',onclick:renderDesign},t('Edit design','Ubah rancangan')),
+      el('button',{type:'button',class:'advisor-open',disabled:!assessment.primary||assessment.issues.length>0||!assessment.dataset.available,
+        onclick:()=>openMethod(findCandidate(selectedMethod)||assessment.primary)},
+        assessment.dataset.available?t('Open selected procedure','Buka prosedur terpilih'):t('Load data to continue','Muat data untuk melanjutkan'))
     );
   }
-  function render(){
-    if(!overlay)return;
-    const ui=shell(t('Describe your research','Ceritakan penelitian Anda'),t('Write your research objective in everyday language. SOCIOSTAT will ask about data types or study design when it cannot determine them safely.','Tuliskan tujuan penelitian dengan bahasa sehari-hari. SOCIOSTAT akan bertanya tentang jenis data atau rancangan penelitian jika informasinya belum cukup.'));
-    const label=el('label',{class:'advisor-input-label'},t('Research description or question','Deskripsi atau pertanyaan penelitian'));
-    const input=el('textarea',{class:'advisor-textarea',rows:'4',placeholder:t('Example: I want to examine the effect of social media exposure (X) on political participation (Y).','Contoh: Saya ingin meneliti pengaruh terpaan media sosial (X) terhadap partisipasi politik (Y).')});
-    input.value=statement;
-    ui.body.append(label,input);
-    const quick=el('div',{class:'advisor-examples'});
-    [t('Relationship between education and political participation','Hubungan pendidikan dengan partisipasi politik'),t('Effect of income on consumption','Pengaruh pendapatan terhadap konsumsi'),t('Compare attitudes before and after a program','Perbandingan sikap sebelum dan sesudah program')].forEach(v=>{
-      quick.appendChild(el('button',{type:'button',class:'advisor-example',onclick:()=>{input.value=v;statement=v;}},v));
-    });
-    ui.body.appendChild(quick);
-    ui.footer.appendChild(el('button',{type:'button',class:'advisor-open',onclick:()=>{statement=input.value.trim();if(!statement){notify(t('Write a short research description first.','Tuliskan deskripsi singkat penelitian terlebih dahulu.'),'warning');return;}infer();}},t('Find a suitable analysis','Cari analisis yang sesuai')));
+
+  function detectOutcome(statementText){
+    const value=String(statementText||'').toLowerCase();
+    const marker=value.search(/(?:variabel\s*y|outcome|dependent variable|variabel dependen|y\s*[:=]|\by\b)/);
+    const section=marker>=0?value.slice(marker):'';
+    if(!section)return null;
+    if(/\b(biner|binary|ya\s*\/?\s*tidak|iya\s*\/?\s*tidak|0\s*\/\s*1|lulus\s*\/?\s*gagal)\b/.test(section))return 'binary';
+    if(/\b(ordinal|likert|peringkat|ranking)\b/.test(section))return 'ordinal';
+    if(/\b(kategorik|kategori|nominal|categorical|lebih dari dua kategori)\b/.test(section))return 'categorical';
+    if(/\b(numerik|numeric|skala|interval|rasio|skor)\b/.test(section))return 'numeric';
+    return null;
   }
-  return {open,close,detectGoal,detectOutcome,detectPredictor,detectScale};
+  function detectPredictor(statementText){
+    const value=String(statementText||'').toLowerCase();
+    if(/sebelum dan sesudah|pre.?post|berpasangan|pengukuran berulang|same respondents/.test(value))return 'paired';
+    if(/tiga kelompok|3 kelompok|lebih dari dua kelompok|three or more groups/.test(value))return 'threeplus';
+    if(/dua kelompok|2 kelompok|two groups/.test(value))return 'two';
+    if(/prediktor numerik|variabel numerik|beberapa prediktor|multiple predictors|skor x/.test(value))return 'numeric';
+    return null;
+  }
+  function detectScale(statementText){
+    const value=String(statementText||'').toLowerCase();
+    if(/(?:keduanya|kedua variabel|dua variabel|both variables).*(?:ordinal|likert|ranked)|(?:ordinal|likert|ranked).*(?:keduanya|kedua variabel|dua variabel)/.test(value))return 'ordinal';
+    if(/(?:keduanya|kedua variabel|dua variabel|both variables).*(?:kategorik|kategori|categorical)|(?:kategorik|kategori|categorical).*(?:keduanya|kedua variabel|dua variabel)/.test(value))return 'categorical';
+    if(/(?:keduanya|kedua variabel|dua variabel|both variables).*(?:numerik|numeric|skala|interval|rasio)|(?:numerik|numeric|skala|interval|rasio).*(?:keduanya|kedua variabel|dua variabel)/.test(value))return 'numeric';
+    return null;
+  }
+  return {
+    open,close,detectGoal:ResearchIntelligence.detectGoal,detectOutcome,detectPredictor,detectScale,
+    assess:(input,dataset)=>ResearchIntelligence.assess(input,dataset)
+  };
 })();

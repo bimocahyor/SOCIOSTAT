@@ -23,6 +23,7 @@ vm.runInContext(read('statistics-distributions.js') +
   '\nglobalThis.__StudentTCalc = StudentTCalc; globalThis.__ProbabilityCalc = ProbabilityCalc;', context);
 vm.runInContext(read('statistical-tables.js') +
   '\nglobalThis.__StatisticalTables = StatisticalTables;', context);
+vm.runInContext(read('research-intelligence.js'), context);
 vm.runInContext(read('research-guide.js') +
   '\nglobalThis.__ResearchGuide = ResearchGuide;', context);
 vm.runInContext(read('formula-calculator.js') +
