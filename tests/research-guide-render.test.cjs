@@ -106,10 +106,11 @@ const dataset={
   ]
 };
 const opened=[];
+let activeDataset=dataset;
 const context={
   document,el,console,Intl,Date,URL,Blob,
   I18N:{getLang:()=>language.value},
-  AppState:{get:key=>key==='activeDataset'?dataset:null},
+  AppState:{get:key=>key==='activeDataset'?activeDataset:null},
   App:{navigate(){}},
   AnalysisDialogs:{
     openCorrelation:(method,variables)=>opened.push({method,variables}),
@@ -192,6 +193,41 @@ context.ResearchGuide=context.__ResearchGuide;
   assert.equal(opened[1].numericVariable,'income');
   assert.equal(opened[1].oneValue,'B',
     'the selected category for code 1 should be carried to the dialog');
+
+  // Manual mode: default numeric choices and the default "unsure" shape
+  // must already exist in the form model even when the user leaves them untouched.
+  activeDataset=null;
+  context.ResearchGuide.open();
+  overlay=document.body.querySelector('.advisor-overlay');
+  overlay.querySelector('.advisor-statement').value='Hubungan antara umur dan pendapatan';
+  overlay.querySelector('.advisor-open').click();
+  overlay=document.body.querySelector('.advisor-overlay');
+  const manualX=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Tingkat pengukuran X');
+  const manualY=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Tingkat pengukuran Y');
+  const manualShape=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Bentuk hubungan yang diperkirakan');
+  assert.equal(manualX.value,'numeric');
+  assert.equal(manualY.value,'numeric');
+  assert.equal(manualShape.value,'unsure');
+  overlay.querySelectorAll('.advisor-open').slice(-1)[0].click();
+  overlay=document.body.querySelector('.advisor-overlay');
+  assert.ok(overlay.textContent.includes('Korelasi Pearson'),
+    'untouched default numeric X, numeric Y, and unsure relationship shape should be assessed');
+
+  // Choosing a non-default X while leaving the default numeric Y untouched
+  // must preserve the X selection and still read Y correctly.
+  context.ResearchGuide.open();
+  overlay=document.body.querySelector('.advisor-overlay');
+  overlay.querySelector('.advisor-statement').value='Hubungan keikutsertaan organisasi dan IPK';
+  overlay.querySelector('.advisor-open').click();
+  overlay=document.body.querySelector('.advisor-overlay');
+  const binaryXKind=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Tingkat pengukuran X');
+  const untouchedNumericY=overlay.querySelectorAll('select').find(node=>node.getAttribute('aria-label')==='Tingkat pengukuran Y');
+  binaryXKind.value='binary';binaryXKind.dispatch('change');
+  assert.equal(untouchedNumericY.value,'numeric');
+  overlay.querySelectorAll('.advisor-open').slice(-1)[0].click();
+  overlay=document.body.querySelector('.advisor-overlay');
+  assert.ok(overlay.textContent.includes('Korelasi Point-Biserial'),
+    'manual binary X and untouched default numeric Y should recommend point-biserial');
 
   language.value='en';
   context.ResearchGuide.open();
