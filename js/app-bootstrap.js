@@ -202,6 +202,8 @@ const App = (() => {
   function updateNavigation() {
     const hasData = _hasUsableDataset();
     document.body.classList.toggle('has-dataset', hasData);
+    document.body.classList.toggle('home-mode', _currentModule === 'home');
+    document.body.classList.toggle('workspace-active', _currentModule !== 'home');
     _renderWorkspaceRibbon(hasData);
     return hasData;
   }
@@ -218,7 +220,7 @@ const App = (() => {
 
     // ── Top Bar ──────────────────────────────────────────────────
     const topbar = el('div', { class: 'topbar', id: 'topbar' },
-      el('div', { class: 'topbar-brand' },
+      el('button', { type: 'button', class: 'topbar-brand', onclick: () => navigate('home'), title: 'Kembali ke beranda' },
         'SOCIOSTAT',
         el('span', { class: 'topbar-brand-badge' }, 'BETA')
       ),
@@ -303,7 +305,22 @@ const App = (() => {
     updateStatusBar();
   }
 
+  let _homeTransition = false;
+
   function navigate(moduleId) {
+    if (moduleId === 'home' && (AppState.get('currentProject') || AppState.get('activeDataset'))) {
+      if (!_homeTransition) {
+        _homeTransition = true;
+        Project.closeProject().then(() => {
+          _homeTransition = false;
+          navigate('home');
+        }).catch(error => {
+          _homeTransition = false;
+          notify('Proyek belum dapat ditutup: ' + (error && error.message ? error.message : 'gagal menyimpan data.'), 'error');
+        });
+      }
+      return;
+    }
     if (DATA_REQUIRED_MODULES.has(moduleId) && !_hasUsableDataset()) {
       notify(I18N.getLang() === 'id' ? 'Masukkan data terlebih dahulu untuk membuka alat analisis.' : 'Load data first to unlock the analysis workspace.', 'info');
       moduleId = 'data';
@@ -653,131 +670,195 @@ const App = (() => {
 
     const badgeColor = { beginner: '#dcfce7', intermediate: '#fef3c7', advanced: '#ede9fe' };
     const badgeText = { beginner: '#15803d', intermediate: '#92400e', advanced: '#6d28d9' };
+    const domainSections = {
+      social: new Set([
+        'Descriptive Statistics', 'Compare Means', 'Correlate', 'Regression',
+        'Scale / Reliability', 'Dimension Reduction', 'Nonparametric Tests', 'Cluster Analysis'
+      ]),
+      business: new Set([
+        'Descriptive Statistics', 'Compare Means', 'Correlate', 'Regression',
+        'Scale / Reliability', 'Cluster Analysis'
+      ]),
+      all: null
+    };
+    let selectedDomain = 'social';
 
-    CATALOG.forEach(sec => {
-      wrap.appendChild(el('div', { class: 'analyze-section-header' }, sec.title));
-      const grid = el('div', { class: 'analyze-grid' });
-      sec.items.forEach(item => {
-        const card = el('div', { class: 'analyze-card', onclick: item.fn },
-          el('div', { class: 'analyze-card-title' }, item.label),
-          el('div', { class: 'analyze-card-desc' }, item.desc),
-          el('div', { class: 'analyze-card-badge',
-            style: { background: badgeColor[item.badge] || '#f3f4f6', color: badgeText[item.badge] || '#374151' } },
-            item.badge)
-        );
-        grid.appendChild(card);
+    const domainIntro = el('div', { class: 'recommendation-intro' });
+    const domainTabs = el('div', { class: 'recommendation-tabs', role: 'tablist', 'aria-label': 'Analysis recommendations' });
+    const domainContent = el('div', { class: 'recommendation-content' });
+    const domainOptions = [
+      { key: 'social', label: 'Analisis Sosial', note: 'Untuk penelitian sosiologi, survei masyarakat, perilaku, hubungan sosial, dan evaluasi program.' },
+      { key: 'business', label: 'Analisis Bisnis', note: 'Untuk perusahaan, pelanggan, penjualan, segmentasi pasar, kinerja, dan pengambilan keputusan.' },
+      { key: 'all', label: 'Semua Prosedur', note: 'Lihat seluruh prosedur statistik yang tersedia di SOCIOSTAT.' }
+    ];
+
+    function renderDomainCatalog() {
+      const active = domainOptions.find(item => item.key === selectedDomain) || domainOptions[0];
+      domainIntro.innerHTML = '';
+      domainIntro.append(
+        el('div', { class: 'recommendation-kicker' }, 'RECOMMENDED ANALYSIS'),
+        el('h3', {}, active.label),
+        el('p', {}, active.note)
+      );
+      domainContent.innerHTML = '';
+
+      const sections = CATALOG.filter(section => !domainSections[selectedDomain] || domainSections[selectedDomain].has(section.title));
+      sections.forEach(sec => {
+        domainContent.appendChild(el('div', { class: 'analyze-section-header' }, sec.title));
+        const grid = el('div', { class: 'analyze-grid' });
+        sec.items.forEach(item => {
+          const card = el('button', { type: 'button', class: 'analyze-card', onclick: item.fn },
+            el('div', { class: 'analyze-card-title' }, item.label),
+            el('div', { class: 'analyze-card-desc' }, item.desc),
+            el('div', { class: 'analyze-card-badge',
+              style: { background: badgeColor[item.badge] || '#f3f4f6', color: badgeText[item.badge] || '#374151' } },
+              item.badge)
+          );
+          grid.appendChild(card);
+        });
+        domainContent.appendChild(grid);
       });
-      wrap.appendChild(grid);
+    }
+
+    domainOptions.forEach(option => {
+      const tab = el('button', {
+        type: 'button',
+        class: 'recommendation-tab' + (option.key === selectedDomain ? ' active' : ''),
+        role: 'tab',
+        'aria-selected': option.key === selectedDomain ? 'true' : 'false',
+        onclick: () => {
+          selectedDomain = option.key;
+          $$('.recommendation-tab').forEach(btn => {
+            const isActive = btn.dataset.domain === selectedDomain;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          });
+          renderDomainCatalog();
+        }
+      }, option.label);
+      tab.dataset.domain = option.key;
+      domainTabs.appendChild(tab);
     });
+
+    wrap.append(domainTabs, domainIntro, domainContent);
+    renderDomainCatalog();
 
     ws.appendChild(wrap);
   }
 
   function renderHome(container) {
     const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
+    if (!ws) return;
     ws.innerHTML = '';
-    const screen = el('div', { class: 'home-screen' });
 
-    // Hero
-    const hero = el('div', { class: 'home-hero' });
-    const hc = el('div', { class: 'home-hero-content' });
-    hc.appendChild(el('div', { class: 'home-title' },
-      'SOCIO', el('span', {}, 'STAT')
-    ));
-    hc.appendChild(el('p', { class: 'home-author' }, I18N.t('heroAuthor')));
-    hc.appendChild(el('p', { class: 'home-tagline' }, I18N.t('heroTagline')));
-    const heroActions = el('div', { class: 'home-hero-actions' });
-    heroActions.appendChild(el('button', { class: 'home-hero-btn primary', onclick: () => openImportFile() }, I18N.t('importDataset')));
-    heroActions.appendChild(el('button', { class: 'home-hero-btn secondary', onclick: () => Project.newProject() }, I18N.t('newProject')));
-    heroActions.appendChild(el('button', { class: 'home-hero-btn secondary', onclick: () => GuidedAnalysis.open() }, I18N.t('guidedAnalysis')));
-    heroActions.appendChild(el('button', { class: 'home-hero-btn secondary', onclick: () => OnboardingTour.start() }, I18N.t('takeTour')));
-    hc.appendChild(heroActions);
-    hero.appendChild(hc);
-    screen.appendChild(hero);
+    const screen = el('div', { class: 'home-screen home-landing' });
+    const inner = el('div', { class: 'home-landing-inner' });
+    const intro = el('section', { class: 'home-intro' },
+      el('div', { class: 'home-overline' }, 'STATISTICAL ANALYSIS WORKBENCH'),
+      el('h1', {}, 'Mulai dari data, temukan makna.'),
+      el('p', {}, 'Kelola proyek penelitian, siapkan dataset, lalu pilih metode analisis yang sesuai dengan kebutuhan Anda.')
+    );
+    inner.appendChild(intro);
 
-    // Body
-    const body = el('div', { class: 'home-body' });
-
-    // What would you like to do?
-    body.appendChild(el('div', { class: 'home-section-title' }, I18N.t('whatToDo')));
-    const actionCards = [
-      { icon: '📥', title: 'Analyze my data', desc: 'Import a dataset and run statistical analysis', fn: () => openImportFile() },
-      { icon: '🔍', title: 'Understand variables', desc: 'Define labels, types, missing values', fn: () => { navigate('data'); setDataSubview('variable'); } },
-      { icon: '🔗', title: 'Find relationships', desc: 'Correlation, crosstabs, association', fn: () => { navigate('analyze'); } },
-      { icon: '⚖️', title: 'Compare groups', desc: 'T-test, ANOVA, nonparametric tests', fn: () => { navigate('analyze'); } },
-      { icon: '📏', title: 'Analyze questionnaire', desc: 'Reliability, factor analysis', fn: () => { navigate('analyze'); } },
-      { icon: '📈', title: 'Create charts', desc: 'Histogram, scatter, boxplot, bar', fn: () => navigate('graphs') },
-      { icon: '📝', title: 'Build a research report', desc: 'Export output to HTML, PDF, XLSX', fn: () => navigate('output') },
-      { icon: '🎓', title: 'Learn statistics', desc: 'Help center, guided tour, AI Assistant', fn: () => navigate('help') },
+    const actions = el('section', { class: 'home-action-grid', 'aria-label': 'Start a project' });
+    const actionItems = [
+      { icon: '＋', title: 'Proyek Baru', desc: 'Buat ruang kerja baru untuk penelitian atau pekerjaan analisis.', action: () => Project.newProject(), primary: true },
+      { icon: '▤', title: 'Tambahkan Data', desc: 'Impor data dari CSV atau Excel untuk mulai bekerja.', action: () => openImportFile() },
+      { icon: '↗', title: 'Buka File Proyek', desc: 'Lanjutkan proyek SOCIOSTAT dari file proyek yang tersimpan.', action: () => openProjectImport() }
     ];
-    const agrid = el('div', { class: 'action-grid' });
-    actionCards.forEach(c => {
-      agrid.appendChild(el('div', { class: 'action-card', onclick: c.fn },
-        el('div', { class: 'action-card-icon' }, c.icon),
-        el('div', { class: 'action-card-title' }, c.title),
-        el('div', { class: 'action-card-desc' }, c.desc)
+    actionItems.forEach(item => {
+      actions.appendChild(el('button', {
+        type: 'button',
+        class: 'home-action-card' + (item.primary ? ' primary' : ''),
+        onclick: item.action
+      },
+        el('span', { class: 'home-action-icon', 'aria-hidden': 'true' }, item.icon),
+        el('span', { class: 'home-action-copy' },
+          el('strong', {}, item.title),
+          el('small', {}, item.desc)
+        ),
+        el('span', { class: 'home-action-arrow', 'aria-hidden': 'true' }, '→')
       ));
     });
-    body.appendChild(agrid);
+    inner.appendChild(actions);
 
-    // Recent Projects
-    body.appendChild(el('div', { class: 'home-section-title' }, I18N.t('recentProjects')));
-    const recentArea = el('div', { id: 'recent-projects-area' });
-    recentArea.appendChild(el('p', { class: 'muted text-sm' }, 'Loading...'));
-    body.appendChild(recentArea);
+    const projectSection = el('section', { class: 'home-project-section' });
+    projectSection.appendChild(el('div', { class: 'home-section-heading' },
+      el('div', {},
+        el('div', { class: 'home-overline' }, 'YOUR WORKSPACE'),
+        el('h2', {}, 'Proyek Terakhir')
+      ),
+      el('button', { type: 'button', class: 'home-secondary-btn', onclick: () => openProjectImport() }, 'Impor file proyek')
+    ));
+    const recentArea = el('div', { class: 'home-project-grid', id: 'recent-projects-area' },
+      el('div', { class: 'home-project-loading' }, 'Memuat daftar proyek…')
+    );
+    projectSection.appendChild(recentArea);
+    inner.appendChild(projectSection);
+
+    screen.appendChild(inner);
+    ws.appendChild(screen);
+
     DB.listProjects().then(projects => {
+      if (!recentArea.isConnected) return;
       recentArea.innerHTML = '';
-      if (!projects.length) {
-        recentArea.appendChild(el('p', { class: 'muted text-sm' }, I18N.t('noRecentProjects')));
+      const ordered = (projects || []).slice().sort((a, b) =>
+        new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0)
+      );
+      if (!ordered.length) {
+        recentArea.appendChild(el('div', { class: 'home-empty-state' },
+          el('div', { class: 'home-empty-icon' }, '▱'),
+          el('strong', {}, 'Belum ada proyek tersimpan'),
+          el('p', {}, 'Buat proyek baru atau impor data untuk memulai. Proyek Anda akan muncul di area ini.')
+        ));
         return;
       }
-      const grid = el('div', { class: 'project-grid' });
-      projects.slice(0, 8).forEach(p => {
-        const card = el('div', { class: 'project-card' });
-        card.appendChild(el('div', { class: 'project-card-name', onclick: () => Project.openProject(p.id) }, p.name));
-        card.appendChild(el('div', { class: 'project-card-meta' },
-          `${(p.datasets||[]).length} dataset(s) · ${fmtDate(p.updatedAt||p.createdAt)}`));
-        const actions = el('div', { class: 'project-card-actions' },
-          el('button', { class: 'btn btn-xs', title: I18N.t('openProject'),
-            onclick: () => Project.openProject(p.id) }, I18N.t('openProject')),
-          el('button', { class: 'btn btn-xs', title: I18N.t('renameProject'),
-            onclick: async () => {
-              const newName = prompt('New name:', p.name);
-              if (newName && newName.trim()) {
-                await Project.renameProject(p.id, newName.trim());
-                navigate('home');
-              }
-            }}, I18N.t('renameProject')),
-          el('button', { class: 'btn btn-xs', title: I18N.t('duplicateProject'),
-            onclick: async () => { await Project.duplicateProject(p.id); navigate('home'); }
-          }, I18N.t('duplicateProject')),
-          el('button', { class: 'btn btn-xs btn-danger', title: I18N.t('deleteProject'),
-            onclick: async () => {
-              if (!confirm(I18N.t('deleteProjectConfirm', p.name))) return;
-              await Project.deleteProject(p.id);
-              navigate('home');
-            }}, I18N.t('deleteProject'))
+
+      ordered.slice(0, 12).forEach(p => {
+        const datasets = Array.isArray(p.datasets) ? p.datasets : [];
+        const card = el('article', { class: 'home-project-card' });
+        const head = el('div', { class: 'home-project-card-head' },
+          el('div', { class: 'home-project-file-icon' }, '▤'),
+          el('div', { class: 'home-project-card-title' },
+            el('strong', {}, p.name || 'Untitled project'),
+            el('span', {}, (datasets.length || 0) + ' dataset' + (datasets.length === 1 ? '' : 's'))
+          )
         );
-        card.appendChild(actions);
-        grid.appendChild(card);
+        card.appendChild(head);
+        card.appendChild(el('div', { class: 'home-project-meta' }, 'Diperbarui ' + fmtDate(p.updatedAt || p.createdAt)));
+        const datasetNames = datasets.slice(0, 2).map(ds => ds.name || 'Dataset').join(' · ');
+        if (datasetNames) card.appendChild(el('div', { class: 'home-project-datasets' }, datasetNames));
+
+        const controls = el('div', { class: 'home-project-actions' },
+          el('button', { type: 'button', class: 'home-open-project', onclick: () => Project.openProject(p.id) }, 'Buka proyek'),
+          el('button', { type: 'button', class: 'home-project-more', title: 'Rename project', onclick: async () => {
+            const nextName = prompt('Nama proyek baru:', p.name || '');
+            if (nextName && nextName.trim()) {
+              await Project.renameProject(p.id, nextName.trim());
+              renderHome(ws);
+            }
+          }}, 'Ubah nama'),
+          el('button', { type: 'button', class: 'home-project-more', title: 'Duplicate project', onclick: async () => {
+            await Project.duplicateProject(p.id);
+            renderHome(ws);
+          }}, 'Duplikasi'),
+          el('button', { type: 'button', class: 'home-project-more danger', title: 'Delete project', onclick: async () => {
+            if (!confirm(I18N.t('deleteProjectConfirm', p.name))) return;
+            await Project.deleteProject(p.id);
+            renderHome(ws);
+          }}, 'Hapus')
+        );
+        card.append(head, controls);
+        recentArea.appendChild(card);
       });
-      recentArea.appendChild(grid);
+    }).catch(error => {
+      if (!recentArea.isConnected) return;
+      recentArea.innerHTML = '';
+      recentArea.appendChild(el('div', { class: 'home-empty-state' },
+        el('strong', {}, 'Daftar proyek tidak dapat dimuat'),
+        el('p', {}, error && error.message ? error.message : 'Terjadi kesalahan saat membaca penyimpanan lokal.')
+      ));
     });
-
-    // Quick Start
-    body.appendChild(el('div', { class: 'home-section-title', style: { marginTop: '24px' } }, 'Quick Start Guide'));
-    body.appendChild(el('ol', { class: 'quickstart-list' },
-      el('li', {}, 'Click ', el('strong', {}, 'Import Dataset'), ' or ', el('strong', {}, '+ New Project')),
-      el('li', {}, 'Inspect your data in ', el('strong', {}, 'Data View'), ' — each row is a case, each column a variable'),
-      el('li', {}, 'Define variable metadata in ', el('strong', {}, 'Variable View'), ' — labels, measurement levels, missing values'),
-      el('li', {}, 'Use ', el('strong', {}, 'Transform'), ' to recode, compute new variables, or apply filters'),
-      el('li', {}, 'Go to ', el('strong', {}, 'Analyze'), ' — or use ', el('strong', {}, '🔬 Guided Analysis'), ' if unsure which test to use'),
-      el('li', {}, 'View structured results in ', el('strong', {}, 'Output'), ' — export to HTML, PDF, or XLSX'),
-      el('li', {}, 'Use ', el('strong', {}, 'Ctrl+K'), ' to search for any feature, procedure, or navigation item')
-    ));
-
-    screen.appendChild(body);
-    ws.appendChild(screen);
   }
 
   function renderSettings(container) {
@@ -1162,9 +1243,9 @@ const App = (() => {
   function updateTitleBar() {
     const proj = AppState.get('currentProject');
     const titleEl = document.getElementById('topbar-title');
-    if (titleEl && proj) {
+    if (titleEl) {
       titleEl.innerHTML = '';
-      titleEl.appendChild(el('span', {}, proj.name + (Project.isDirty() ? ' *' : '')));
+      titleEl.appendChild(el('span', {}, proj ? proj.name + (Project.isDirty() ? ' *' : '') : 'Statistical Analysis Workbench'));
     }
   }
 

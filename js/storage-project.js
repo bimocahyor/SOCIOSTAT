@@ -276,6 +276,32 @@ const Project = (() => {
     return copy;
   }
 
+  async function closeProject() {
+    clearTimeout(_autosaveTimer);
+    const proj = AppState.get('currentProject');
+    if (proj) {
+      proj.datasets = Array.isArray(proj.datasets) ? proj.datasets : [];
+      const ds = AppState.get('activeDataset');
+      if (ds) {
+        const idx = proj.datasets.findIndex(item => item.id === ds.id);
+        if (idx >= 0) proj.datasets[idx] = ds;
+        else proj.datasets.push(ds);
+        proj.activeDatasetId = ds.id;
+      }
+      proj.updatedAt = new Date().toISOString();
+      proj.outputs = Output.getOutputs();
+      proj.history = History.getEntries();
+      await DB.saveProject(proj);
+    }
+    _dirty = false;
+    AppState.set('activeDataset', null);
+    AppState.set('currentProject', null);
+    Output.setOutputs([]);
+    History.setEntries([]);
+    App.updateTitleBar();
+    App.updateStatusBar();
+  }
+
   async function clearAllProjects() {
     const projects = await DB.listProjects();
     for (const p of projects) await DB.deleteProject(p.id);
@@ -289,7 +315,7 @@ const Project = (() => {
     notify('All projects cleared.', 'info');
   }
 
-  return { newProject, saveProject, markDirty, isDirty, openProject, loadProjectList, exportProject, importProject, loadDatasetIntoApp, deleteProject, renameProject, duplicateProject, clearAllProjects };
+  return { newProject, saveProject, markDirty, isDirty, openProject, closeProject, loadProjectList, exportProject, importProject, loadDatasetIntoApp, deleteProject, renameProject, duplicateProject, clearAllProjects };
 })();
 
 /* ══════════════════════════════════════════════════════════════════
