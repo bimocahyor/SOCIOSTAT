@@ -136,11 +136,11 @@ vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(rootPath, 'statistics-core.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-type-converter.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-quality.js'), 'utf8'), context);
-vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-diagnostics.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-diagnostics.js'), 'utf8') + '\nglobalThis.__Diagnostics = DataDiagnostics;', context);
 
 (async () => {
   const root = new MockNode('div');
-  context.DataDiagnostics.render(root);
+  context.__Diagnostics.render(root);
   await new Promise(resolve => setTimeout(resolve, 80));
 
   assert.ok(root.textContent.includes('Kualitas Data & Diagnostik'), 'Indonesian page title should render');
@@ -154,7 +154,7 @@ vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-diagnostics.js'), 'utf
 
   lang.value = 'en';
   const englishRoot = new MockNode('div');
-  context.DataDiagnostics.render(englishRoot);
+  context.__Diagnostics.render(englishRoot);
   await new Promise(resolve => setTimeout(resolve, 80));
   assert.ok(englishRoot.textContent.includes('Data Quality & Diagnostics'), 'English page title should render');
   assert.ok(englishRoot.textContent.includes('Variable profiles'), 'English profile heading should render');
