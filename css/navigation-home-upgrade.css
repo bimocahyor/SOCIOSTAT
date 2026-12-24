@@ -584,3 +584,24 @@ body.home-mode .workspace-content { flex:1 1 auto; height:100% !important; min-h
 .formula-chart-card svg { display:block; width:100%; height:auto; max-height:300px; overflow:visible; }
 .formula-chart-note { margin:0; color:#7d899d; font-size:10px; line-height:1.6; }
 @media (max-width:680px) { .formula-chart-card { padding:11px 9px 10px; } .formula-chart-heading h3 { font-size:11px; } .formula-chart-card svg { min-width:0; } }
+
+
+
+/* Subtle creator credit at the end of the landing page */
+.home-author-credit {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:10px 18px; margin-top:27px; padding:15px 2px 2px;
+  border-top:1px solid #e7ebf2; color:#99a3b2; font-size:10px; line-height:1.5;
+}
+.home-author-name { color:#8b96a7; font-weight:600; letter-spacing:.05px; }
+.home-author-links { display:flex; align-items:center; flex-wrap:wrap; gap:15px; }
+.home-author-links a {
+  color:#8793a5; text-decoration:none; font-weight:550;
+  transition:color .16s ease;
+}
+.home-author-links a:hover,.home-author-links a:focus-visible { color:#4e67c8; text-decoration:underline; text-underline-offset:3px; }
+.home-author-links a:focus-visible { outline:2px solid rgba(78,103,232,.24); outline-offset:3px; border-radius:2px; }
+@media (max-width:680px) {
+  .home-author-credit { flex-direction:column; justify-content:center; gap:7px; margin-top:21px; padding-top:13px; text-align:center; }
+  .home-author-links { justify-content:center; gap:13px; }
+}
