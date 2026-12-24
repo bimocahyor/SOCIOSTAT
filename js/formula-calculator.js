@@ -225,6 +225,109 @@ const FormulaCalculator = (() => {
     if(id==='z-score')r.interpretation=Number(raw.metrics[0].value)>0?'The observation is above the reference mean.':Number(raw.metrics[0].value)<0?'The observation is below the reference mean.':'The observation equals the reference mean.';
     return r;
   }
+
+  function chartModelFor(id, inputs, raw) {
+    const mv = index => Number(raw && raw.metrics && raw.metrics[index] ? raw.metrics[index].value : NaN);
+    if(id==='one-sample-t')return {kind:'density',distribution:'t',statistic:mv(0),df:mv(2)};
+    if(id==='z-score')return {kind:'density',distribution:'normal',statistic:mv(0)};
+    if(id==='chi-square')return {kind:'density',distribution:'chi2',statistic:mv(0),df:mv(1)};
+    if(id==='pearson')return {kind:'scatter',x:parseList(inputs.x,'Variabel X'),y:parseList(inputs.y,'Variabel Y'),fit:true,axis:'value'};
+    if(id==='spearman')return {kind:'scatter',x:ranks(parseList(inputs.x,'Variabel X')),y:ranks(parseList(inputs.y,'Variabel Y')),fit:false,axis:'rank'};
+    if(id==='linear-regression')return {kind:'scatter',x:parseList(inputs.x,'Prediktor X'),y:parseList(inputs.y,'Hasil Y'),fit:true,intercept:mv(0),slope:mv(1),axis:'value'};
+    return null;
+  }
+
+  function logGammaForChart(z) {
+    const p=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+    if(z<0.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-logGammaForChart(1-z);
+    z-=1;let x=p[0];for(let i=1;i<p.length;i++)x+=p[i]/(z+i);
+    const t=z+7.5;return 0.9189385332046727+(z+0.5)*Math.log(t)-t+Math.log(x);
+  }
+
+  function distributionDensity(kind,x,df) {
+    if(kind==='normal')return Math.exp(-0.5*x*x)/Math.sqrt(2*Math.PI);
+    if(kind==='t')return Math.exp(logGammaForChart((df+1)/2)-logGammaForChart(df/2)-0.5*Math.log(df*Math.PI)-((df+1)/2)*Math.log(1+x*x/df));
+    if(kind==='chi2'){if(x<=0)return 0;const k=df/2;return Math.exp((k-1)*Math.log(x)-x/2-k*Math.log(2)-logGammaForChart(k));}
+    return 0;
+  }
+
+  function svgElement(name,attributes,textValue) {
+    const node=document.createElementNS('http://www.w3.org/2000/svg',name);
+    Object.entries(attributes||{}).forEach(([key,value])=>node.setAttribute(key,String(value)));
+    if(textValue!=null)node.textContent=String(textValue);
+    return node;
+  }
+
+  function chartText(en,id) { return I18N.getLang()==='id'?id:en; }
+
+  function renderDistributionChart(model) {
+    const chi=model.distribution==='chi2',student=model.distribution==='t',stat=Number(model.statistic),df=Number(model.df);
+    if(!Number.isFinite(stat)||(chi||student)&&!(df>0))return null;
+    let xMin,xMax;
+    if(chi){xMin=0;xMax=Math.max(8,df+4*Math.sqrt(2*df),stat*1.15);}
+    else{const span=Math.max(4,Math.abs(stat)+1.25);xMin=-span;xMax=span;}
+    const start=chi?Math.max(.0001,xMax/900):xMin;
+    const points=Array.from({length:161},(_,i)=>{const x=start+(xMax-start)*i/160;return{x,y:distributionDensity(model.distribution,x,df)};});
+    const peak=Math.max(...points.map(p=>p.y));if(!Number.isFinite(peak)||peak<=0)return null;
+    const W=680,H=260,L=54,R=20,T=20,B=48,PW=W-L-R,PH=H-T-B;
+    const sx=x=>L+(x-xMin)/(xMax-xMin)*PW,sy=y=>T+PH-(y/(peak*1.12))*PH;
+    const svg=svgElement('svg',{viewBox:'0 0 680 260',role:'img','aria-label':chartText('Reference distribution curve with observed statistic','Kurva distribusi acuan dengan penanda statistik hasil')});
+    for(let i=0;i<=4;i++){const y=T+PH-i*PH/4;svg.appendChild(svgElement('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#e8edf5','stroke-width':1}));if(i>0)svg.appendChild(svgElement('text',{x:L-10,y:y+4,'text-anchor':'end',fill:'#8290a5','font-size':10},fmt(peak*i/4)));}
+    svg.appendChild(svgElement('line',{x1:L,y1:T,x2:L,y2:T+PH,stroke:'#aeb9ca','stroke-width':1.2}));
+    svg.appendChild(svgElement('line',{x1:L,y1:T+PH,x2:W-R,y2:T+PH,stroke:'#aeb9ca','stroke-width':1.2}));
+    let d='';points.forEach((p,i)=>{d+=(i?' L ':'M ')+sx(p.x).toFixed(2)+' '+sy(p.y).toFixed(2);});
+    svg.appendChild(svgElement('path',{d,fill:'none',stroke:'#526ce5','stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));
+    const marker=Math.min(xMax,Math.max(xMin,stat)),markerDensity=distributionDensity(model.distribution,Math.max(start,marker),df),mx=sx(marker);
+    svg.appendChild(svgElement('line',{x1:mx,y1:T+5,x2:mx,y2:T+PH,stroke:'#d97757','stroke-width':2,'stroke-dasharray':'5 4'}));
+    svg.appendChild(svgElement('circle',{cx:mx,cy:sy(markerDensity),r:5,fill:'#d97757',stroke:'#fff','stroke-width':2}));
+    for(let i=0;i<=4;i++){const x=xMin+(xMax-xMin)*i/4,px=sx(x);svg.appendChild(svgElement('line',{x1:px,y1:T+PH,x2:px,y2:T+PH+5,stroke:'#aeb9ca','stroke-width':1}));svg.appendChild(svgElement('text',{x:px,y:T+PH+19,'text-anchor':'middle',fill:'#8290a5','font-size':10},fmt(x,1)));}
+    svg.appendChild(svgElement('text',{x:W/2,y:H-7,'text-anchor':'middle',fill:'#687891','font-size':11},chartText('Test statistic','Nilai statistik')));
+    const title=chi?chartText('Chi-square reference distribution','Kurva distribusi Chi-Square'):student?chartText('Student t reference distribution','Kurva distribusi t Student'):chartText('Standard normal distribution','Kurva distribusi normal standar');
+    const label=chi?'χ² = '+fmt(stat,3):student?'t = '+fmt(stat,3):'z = '+fmt(stat,3);
+    return el('section',{class:'formula-chart-card'},
+      el('div',{class:'formula-chart-heading'},el('h3',{},title),el('span',{class:'formula-chart-stat'},label)),
+      svg,
+      el('p',{class:'formula-chart-note'},chartText('The vertical marker shows the calculated statistic. The curve is a reference distribution, not a significance decision.','Garis tegak menunjukkan statistik hasil perhitungan. Kurva merupakan distribusi acuan, bukan keputusan signifikansi.'))
+    );
+  }
+
+  function renderScatterChart(model,id) {
+    const xs=model.x,ys=model.y;if(!Array.isArray(xs)||!Array.isArray(ys)||xs.length!==ys.length||xs.length<2)return null;
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),xPad=(x1-x0)||1,yPad=(y1-y0)||1;
+    const xMin=x0-xPad*.12,xMax=x1+xPad*.12,yMin=y0-yPad*.12,yMax=y1+yPad*.12;
+    const W=680,H=280,L=58,R=20,T=18,B=48,PW=W-L-R,PH=H-T-B,sx=x=>L+(x-xMin)/(xMax-xMin)*PW,sy=y=>T+PH-(y-yMin)/(yMax-yMin)*PH;
+    const svg=svgElement('svg',{viewBox:'0 0 680 280',role:'img','aria-label':chartText('Scatter plot of paired observations','Diagram pencar pasangan observasi')});
+    for(let i=0;i<=4;i++){const y=T+PH-i*PH/4,x=L+i*PW/4;svg.appendChild(svgElement('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#e8edf5','stroke-width':1}));svg.appendChild(svgElement('line',{x1:x,y1:T,x2:x,y2:T+PH,stroke:'#eef1f6','stroke-width':1}));svg.appendChild(svgElement('text',{x:L-9,y:y+4,'text-anchor':'end',fill:'#8290a5','font-size':10},fmt(yMin+(yMax-yMin)*i/4,1)));svg.appendChild(svgElement('text',{x,y:T+PH+18,'text-anchor':'middle',fill:'#8290a5','font-size':10},fmt(xMin+(xMax-xMin)*i/4,1)));}
+    svg.appendChild(svgElement('line',{x1:L,y1:T,x2:L,y2:T+PH,stroke:'#aeb9ca','stroke-width':1.2}));
+    svg.appendChild(svgElement('line',{x1:L,y1:T+PH,x2:W-R,y2:T+PH,stroke:'#aeb9ca','stroke-width':1.2}));
+    if(model.fit){
+      let intercept=model.intercept,slope=model.slope;
+      if(!Number.isFinite(intercept)||!Number.isFinite(slope)){const mx=mean(xs),my=mean(ys),ssx=sum(xs.map(x=>(x-mx)**2));slope=ssx?sum(xs.map((x,i)=>(x-mx)*(ys[i]-my)))/ssx:0;intercept=my-slope*mx;}
+      svg.appendChild(svgElement('path',{d:'M '+sx(x0)+' '+sy(intercept+slope*x0)+' L '+sx(x1)+' '+sy(intercept+slope*x1),fill:'none',stroke:'#d97757','stroke-width':2.5,'stroke-linecap':'round'}));
+    }
+    const stride=Math.max(1,Math.ceil(xs.length/350));for(let i=0;i<xs.length;i+=stride)svg.appendChild(svgElement('circle',{cx:sx(xs[i]),cy:sy(ys[i]),r:4,fill:'#526ce5',opacity:.82,stroke:'#fff','stroke-width':1}));
+    svg.appendChild(svgElement('text',{x:W/2,y:H-6,'text-anchor':'middle',fill:'#687891','font-size':11},model.axis==='rank'?chartText('Rank X','Peringkat X'):'X'));
+    const title=id==='linear-regression'?chartText('Scatter plot and fitted regression line','Diagram pencar dan garis regresi'):id==='spearman'?chartText('Ranked scatter plot for Spearman correlation','Diagram pencar peringkat untuk korelasi Spearman'):chartText('Scatter plot for Pearson correlation','Diagram pencar untuk korelasi Pearson');
+    const note=id==='linear-regression'?chartText('The line represents the fitted simple linear regression model.','Garis menunjukkan model regresi linear sederhana yang diestimasi.'):id==='spearman'?chartText('Both axes show ranks; the points display the monotonic association pattern.','Kedua sumbu menunjukkan peringkat; titik memperlihatkan pola hubungan monotonik.'):chartText('The line is a visual linear trend; correlation does not establish causation.','Garis merupakan tren linear visual; korelasi tidak membuktikan sebab-akibat.');
+    return el('section',{class:'formula-chart-card'},el('div',{class:'formula-chart-heading'},el('h3',{},title),el('span',{class:'formula-chart-stat'},xs.length+' '+chartText('pairs','pasangan')),svg,el('p',{class:'formula-chart-note'},note));
+  }
+
+  function renderChart(model,id) { return !model?null:model.kind==='density'?renderDistributionChart(model):model.kind==='scatter'?renderScatterChart(model,id):null; }
+
+  function renderResult(container,data,id,inputs) {
+    container.innerHTML='';const t=currentText();
+    const top=el('div',{class:'formula-result-top'},el('div',{class:'formula-result-kicker'},t.result),el('strong',{class:'formula-result-headline'},data.headline),el('p',{},data.interpretation));
+    const metrics=el('div',{class:'formula-metrics'});
+    (data.metrics||[]).forEach(item=>metrics.appendChild(el('div',{class:'formula-metric'},el('span',{},item.label),el('strong',{},String(item.value)))));
+    container.append(top,metrics);
+    try{const chart=renderChart(chartModelFor(id,inputs,data),id);if(chart)container.appendChild(chart);}catch(chartError){/* Keep numeric results visible if a chart cannot be rendered. */}
+    const explanation=el('section',{class:'formula-explanation'},el('h3',{},t.steps));
+    (data.steps||[]).forEach((step,index)=>explanation.appendChild(el('div',{class:'formula-step'},el('span',{class:'formula-step-index'},String(index+1).padStart(2,'0')),el('span',{},step))));
+    container.appendChild(explanation);
+    if(data.notes&&data.notes.length){const notes=el('section',{class:'formula-notes'},el('h3',{},t.notes));data.notes.forEach(note=>notes.appendChild(el('p',{},note)));container.appendChild(notes);}
+  }
+
+
   function errorFor(error){
     if(I18N.getLang()==='id')return error;
     return EN_ERRORS.reduce((v,p)=>v.replace(p[0],p[1]),error);
@@ -319,7 +422,7 @@ const FormulaCalculator = (() => {
             wrap.appendChild(input);
             parent.appendChild(wrap);
           }else{
-            const chip=el('button',{type:'button',class:'formula-variable-chip',title:t('Click to enter this variable’s data','Klik untuk memasukkan data variabel ini')},node.symbol);
+            const chip=el('button',{type:'button',class:'formula-variable-chip',title:(I18N.getLang()==='id'?'Klik untuk memasukkan data variabel ini':'Click to enter this variable’s data')},node.symbol);
             chip.addEventListener('click',()=>{
               const target=detail.querySelector('[data-data-field="'+node.key+'"]');
               if(target){target.focus();target.scrollIntoView({behavior:'smooth',block:'center'});}
@@ -383,7 +486,7 @@ const FormulaCalculator = (() => {
           try{
             const result=resultFor(d.id,calculate(d.id,values));
             error.textContent='';
-            renderResult(output,result);
+            renderResult(output,result,d.id,values);
           }catch(err){
             error.textContent=errorFor(err&&err.message?err.message:String(err));
           }

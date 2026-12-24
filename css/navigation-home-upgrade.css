@@ -571,3 +571,16 @@ body.home-mode .workspace-content { flex:1 1 auto; height:100% !important; min-h
   .stat-table-control { min-width:0; }
   .stat-table-control .formula-field-control { width:100%; min-width:0; }
 }
+
+
+
+/* Formula result and contextual statistical visualizations */
+.formula-result-top { display:flex; flex-direction:column; gap:5px; }
+.formula-result-headline { line-height:1.35; }
+.formula-chart-card { display:grid; gap:8px; min-width:0; padding:15px 16px 12px; border:1px solid #e1e7f0; border-radius:8px; background:linear-gradient(180deg,#fff 0%,#fbfcff 100%); }
+.formula-chart-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.formula-chart-heading h3 { margin:0; color:#34445f; font-size:12px; font-weight:800; }
+.formula-chart-stat { padding:4px 8px; border:1px solid #e4e9f4; border-radius:5px; color:#5367c5; background:#f5f7ff; font-size:10px; font-weight:800; font-variant-numeric:tabular-nums; }
+.formula-chart-card svg { display:block; width:100%; height:auto; max-height:300px; overflow:visible; }
+.formula-chart-note { margin:0; color:#7d899d; font-size:10px; line-height:1.6; }
+@media (max-width:680px) { .formula-chart-card { padding:11px 9px 10px; } .formula-chart-heading h3 { font-size:11px; } .formula-chart-card svg { min-width:0; } }
