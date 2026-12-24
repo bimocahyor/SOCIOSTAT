@@ -650,3 +650,17 @@ body.home-mode .workspace-content { flex:1 1 auto; height:100% !important; min-h
   .home-recovery-actions { width:100%; }
   .home-recovery-actions button { flex:1; min-height:38px; }
 }
+/* Homepage research-workflow tagline rotation: a near-unnoticed, accessible fade. */
+.home-dynamic-tagline {
+  min-height:1.25em;
+  transition:opacity .36s ease,transform .36s ease,filter .36s ease;
+}
+.home-dynamic-tagline.home-tagline-switching {
+  opacity:.88;
+  transform:translateY(1px);
+  filter:blur(.55px);
+}
+@media (prefers-reduced-motion:reduce) {
+  .home-dynamic-tagline { transition:none; }
+  .home-dynamic-tagline.home-tagline-switching { opacity:1; transform:none; filter:none; }
+}

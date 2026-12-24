@@ -11,6 +11,9 @@ const Output = (() => {
       title:makeProcTitle(procedure,params)
     };
     _outputs.push(entry);
+    if (result && result.status === 'complete' && typeof HomeTagline !== 'undefined') {
+      HomeTagline.markAnalysisCompleted();
+    }
     Project.markDirty();
     render();
     return entry.id;
