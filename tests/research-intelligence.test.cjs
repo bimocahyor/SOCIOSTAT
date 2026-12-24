@@ -193,7 +193,7 @@ assert.equal(manualDescription.status,'needs-input',
   'method logic without a dataset must not be presented as analysis-ready');
 
 const manualLogistic=intelligence.assess({goal:'effect',effectAim:'association',
-  manual:{outcomeKind:'binary',predictorKind:'numeric',predictorCount:2}},null);
+  manual:{outcomeKind:'binary',binaryCoding:'zero_one',predictorKind:'numeric',predictorCount:2}},null);
 assert.equal(manualLogistic.primary&&manualLogistic.primary.id,'logistic_regression');
 
 const manualReliability=intelligence.assess({goal:'reliability',manual:{itemCount:4}},null);

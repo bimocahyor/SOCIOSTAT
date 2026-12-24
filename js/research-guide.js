@@ -89,7 +89,7 @@ const ResearchGuide = (() => {
     select.addEventListener('change',()=>{
       setFormPath(key,select.value);
       assessment=null;
-      if(['goal','comparisonDesign','effectAim','causalDesign'].includes(key))renderDesign();
+      if(['goal','comparisonDesign','effectAim','causalDesign','manual.outcomeKind'].includes(key))renderDesign();
     });
     wrap.appendChild(select);
     parent.appendChild(wrap);
@@ -316,8 +316,12 @@ const ResearchGuide = (() => {
         addVariableSelect(part,'outcome',t('Outcome variable (Y)','Variabel hasil (Y)'),profile,null,form.variables.outcome);
         addVariablePicker(part,'predictors',t('Predictor variable(s) (X)','Variabel prediktor (X)'),profile,null,form.variables.predictors,1);
       }else{
-        addManualKind(part,'outcomeKind',t('Measurement level of Y','Tingkat pengukuran Y'),form.outcomeKind,true);
-        addManualKind(part,'predictorKind',t('Measurement level of X','Tingkat pengukuran X'),form.predictorKind,true);
+        addManualKind(part,'outcomeKind',t('Measurement level of Y','Tingkat pengukuran Y'),form.manual.outcomeKind||form.outcomeKind,true);
+        if(form.manual.outcomeKind==='binary')addSelect(part,'manual.binaryCoding',t('How is the event category coded?','Bagaimana kategori kejadian dikodekan?'),[
+          {value:'zero_one',en:'0 = no / non-event, 1 = yes / event',id:'0 = tidak / bukan kejadian, 1 = ya / kejadian'},
+          {value:'other',en:'Other coding / not sure',id:'Kode lain / belum yakin'}
+        ],form.manual.binaryCoding||'');
+        addManualKind(part,'predictorKind',t('Measurement level of X','Tingkat pengukuran X'),form.manual.predictorKind||form.predictorKind,true);
         addInput(part,'manual.predictorCount',t('Number of predictors','Jumlah prediktor'),form.manual.predictorCount||1,{type:'number',min:1});
       }
       addSelect(part,'effectAim',t('What is the aim of the model?','Apa tujuan model?'),[
