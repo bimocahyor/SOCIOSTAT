@@ -511,5 +511,5 @@ const FormulaCalculator = (() => {
     renderCalculator();
   }
 
-  return {render,calculate,catalog:()=>CATALOG.map(({id,category,name,description,formula})=>({id,category,name,description,formula}))};
+  return {render,calculate,chartModelFor,catalog:()=>CATALOG.map(({id,category,name,description,formula})=>({id,category,name,description,formula}))};
 })();
