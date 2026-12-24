@@ -148,7 +148,9 @@ vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-diagnostics.js'), 'utf
   assert.ok(root.querySelector('.dq-findings-list'), 'findings area should render');
   assert.ok(root.querySelector('.dq-variable-table'), 'variable profile table should render');
   assert.ok(root.querySelector('.dq-detail-card'), 'selected variable detail should render');
-  assert.ok(root.querySelector('.dq-chart-wrap svg'), 'numeric variable histogram should render');
+  const histogramWrap = root.querySelector('.dq-chart-wrap');
+  assert.ok(histogramWrap && histogramWrap.querySelector('svg'), 'numeric variable histogram should render');
+  assert.ok(root.querySelector('.dq-model-controls'), 'regression diagnostic controls should render for numeric variables');
   assert.ok(root.querySelector('.dq-model-controls'), 'model diagnostic controls should render when numeric variables are available');
   assert.ok(root.querySelector('.dq-model-select'), 'dependent variable selector should render');
 
