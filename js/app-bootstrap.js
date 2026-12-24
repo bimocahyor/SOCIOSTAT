@@ -45,16 +45,16 @@ const App = (() => {
     const PRIMARY = [
       { id: 'home',    icon: '⌂', label: 'Home' },
       { id: 'data',    icon: '⊞', label: 'Data' },
-      { id: 'analyze', icon: '📊', label: 'Analyze' },
-      { id: 'graphs',  icon: '📈', label: 'Graphs' },
+      { id: 'analyze', icon: '📊', label: 'Analyze', requiresDataset: true },
+      { id: 'graphs',  icon: '📈', label: 'Graphs', requiresDataset: true },
     ];
     // Secondary items in the "More" sheet
     const SECONDARY = [
-      { id: 'transform', icon: '⇄',  label: 'Transform' },
-      { id: 'output',    icon: '📋', label: 'Output' },
-      { id: 'history',   icon: '🕐', label: 'History' },
-      { id: 'syntax',    icon: '📝', label: 'Syntax' },
-      { id: 'ai',        icon: '🤖', label: 'AI Assistant' },
+      { id: 'transform', icon: '⇄',  label: 'Transform', requiresDataset: true },
+      { id: 'output',    icon: '📋', label: 'Output', requiresDataset: true },
+      { id: 'history',   icon: '🕐', label: 'History', requiresDataset: true },
+      { id: 'syntax',    icon: '📝', label: 'Syntax', requiresDataset: true },
+      { id: 'ai',        icon: '🤖', label: 'AI Assistant', requiresDataset: true },
       { id: 'settings',  icon: '⚙',  label: 'Settings' },
       { id: 'help',      icon: '❓', label: 'Help' },
     ];
@@ -74,7 +74,7 @@ const App = (() => {
     scrim.addEventListener('click', closeMore);
 
     SECONDARY.forEach(item => {
-      const row = el('div', { class: 'mobile-more-item' },
+      const row = el('div', { class: 'mobile-more-item' + (item.requiresDataset ? ' requires-dataset' : '') },
         el('span', { class: 'mobile-more-icon' }, item.icon),
         item.label
       );
@@ -91,7 +91,7 @@ const App = (() => {
     // Primary items
     PRIMARY.forEach(item => {
       const btn = el('button', {
-        class: 'mobile-nav-item',
+        class: 'mobile-nav-item' + (item.requiresDataset ? ' requires-dataset' : ''),
         id: `mobile-nav-${item.id}`,
         type: 'button',
       },
@@ -122,6 +122,88 @@ const App = (() => {
     nav.appendChild(moreBtn);
 
     return nav;
+  }
+
+  /* ── Dataset-aware workspace navigation ───────────────────────── */
+  const DATA_REQUIRED_MODULES = new Set([
+    'transform', 'analyze', 'graphs', 'output', 'history', 'ai', 'syntax'
+  ]);
+
+  function _hasUsableDataset() {
+    const ds = AppState.get('activeDataset');
+    if (!ds || !Array.isArray(ds.variables) || !ds.variables.length || !Array.isArray(ds.cases)) return false;
+    if (typeof AnalysisEligibility !== 'undefined' && AnalysisEligibility.getActualCaseCount) {
+      return AnalysisEligibility.getActualCaseCount(ds) > 0;
+    }
+    return ds.cases.some(row => ds.variables.some(v => row && row[v.name] != null && row[v.name] !== ''));
+  }
+
+  function _renderWorkspaceRibbon(hasData) {
+    const ribbon = document.getElementById('workspace-ribbon');
+    if (!ribbon) return;
+    ribbon.innerHTML = '';
+    ribbon.classList.toggle('visible', !!hasData);
+    if (!hasData) return;
+
+    const ds = AppState.get('activeDataset');
+    const isId = I18N.getLang() === 'id';
+    const steps = [
+      { id: 'data', label: 'Data', number: '01' },
+      { id: 'analyze', label: isId ? 'Analisis' : 'Analyze', number: '02' },
+      { id: 'output', label: isId ? 'Hasil' : 'Results', number: '03' },
+    ];
+    const stepNav = el('div', { class: 'workflow-steps', role: 'navigation', 'aria-label': 'Analysis workflow' });
+    steps.forEach(step => {
+      const active = _currentModule === step.id;
+      stepNav.appendChild(el('button', {
+        type: 'button',
+        class: 'workflow-step' + (active ? ' active' : ''),
+        'aria-current': active ? 'page' : null,
+        onclick: () => navigate(step.id)
+      },
+        el('span', { class: 'workflow-step-number' }, step.number),
+        el('span', { class: 'workflow-step-label' }, step.label)
+      ));
+    });
+
+    const tools = el('div', { class: 'workflow-tools' });
+    [
+      { id: 'transform', label: isId ? 'Transformasi' : 'Transform' },
+      { id: 'graphs', label: isId ? 'Grafik' : 'Graphs' },
+      { id: 'variables', label: isId ? 'Variabel' : 'Variables' },
+    ].forEach(tool => {
+      const active = tool.id === _currentModule || (tool.id === 'variables' && _currentModule === 'data' && _dataSubview === 'variable');
+      tools.appendChild(el('button', {
+        type: 'button',
+        class: 'workflow-tool' + (active ? ' active' : ''),
+        onclick: () => {
+          if (tool.id === 'variables') {
+            _dataSubview = 'variable';
+            navigate('data');
+          } else {
+            navigate(tool.id);
+          }
+        }
+      }, tool.label));
+    });
+
+    const cases = (typeof AnalysisEligibility !== 'undefined')
+      ? AnalysisEligibility.getActualCaseCount(ds)
+      : ds.cases.length;
+    const meta = el('div', { class: 'workflow-dataset-meta' },
+      el('span', { class: 'workflow-live-dot' }),
+      el('span', { class: 'workflow-dataset-name', title: ds.name }, ds.name || 'Dataset'),
+      el('span', { class: 'workflow-dataset-count' }, cases + ' ' + (isId ? 'kasus' : 'cases') + ' · ' + ds.variables.length + ' ' + (isId ? 'variabel' : 'variables'))
+    );
+
+    ribbon.append(stepNav, tools, meta);
+  }
+
+  function updateNavigation() {
+    const hasData = _hasUsableDataset();
+    document.body.classList.toggle('has-dataset', hasData);
+    _renderWorkspaceRibbon(hasData);
+    return hasData;
   }
 
   /* ── Sync mobile nav active state ───────────────────────────── */
@@ -175,11 +257,13 @@ const App = (() => {
     // ── Sidebar ──────────────────────────────────────────────────
     const sidebar = el('nav', { class: 'sidebar', id: 'sidebar' });
     NAV_SECTIONS.forEach((sec, si) => {
-      if (si > 0) sidebar.appendChild(el('div', { class: 'sidebar-divider' }));
-      sidebar.appendChild(el('div', { class: 'sidebar-section-label' }, sec.label));
+      const gatedGroup = si === 1 || si === 2;
+      if (si > 0) sidebar.appendChild(el('div', { class: 'sidebar-divider requires-dataset' }));
+      sidebar.appendChild(el('div', { class: 'sidebar-section-label' + (gatedGroup ? ' requires-dataset' : '') }, sec.label));
       sec.items.forEach(item => {
+        const needsData = DATA_REQUIRED_MODULES.has(item.id);
         const li = el('div', {
-          class: 'nav-item', id: `nav-${item.id}`,
+          class: 'nav-item' + (needsData ? ' requires-dataset' : ''), id: `nav-${item.id}`,
           onclick: () => navigate(item.id),
           title: item.label
         },
@@ -192,6 +276,9 @@ const App = (() => {
 
     // ── Main Workspace ───────────────────────────────────────────
     const workspace = el('div', { class: 'workspace', id: 'workspace' });
+    const workspaceRibbon = el('div', { class: 'workspace-ribbon', id: 'workspace-ribbon' });
+    const workspaceContent = el('div', { class: 'workspace-content', id: 'workspace-content' });
+    workspace.append(workspaceRibbon, workspaceContent);
 
     // ── Status Bar ───────────────────────────────────────────────
     const statusbar = el('div', { class: 'statusbar', id: 'statusbar' });
@@ -212,11 +299,17 @@ const App = (() => {
     AIAssistant.init(null);
     GraphsModule.init(null);
 
+    updateNavigation();
     updateStatusBar();
   }
 
   function navigate(moduleId) {
+    if (DATA_REQUIRED_MODULES.has(moduleId) && !_hasUsableDataset()) {
+      notify(I18N.getLang() === 'id' ? 'Masukkan data terlebih dahulu untuk membuka alat analisis.' : 'Load data first to unlock the analysis workspace.', 'info');
+      moduleId = 'data';
+    }
     _currentModule = moduleId;
+    updateNavigation();
     $$('.nav-item').forEach(n => n.classList.remove('active'));
     const navEl = document.getElementById(`nav-${moduleId}`);
     if (navEl) navEl.classList.add('active');
@@ -224,7 +317,7 @@ const App = (() => {
     // Sync mobile bottom nav active state
     _syncMobileNav(moduleId);
 
-    const workspace = document.getElementById('workspace');
+    const workspace = document.getElementById('workspace-content') || document.getElementById('workspace');
     if (!workspace) return;
     workspace.innerHTML = '';
 
@@ -313,7 +406,7 @@ const App = (() => {
   function triggerImport() { openImportFile(); }
 
   function renderDataModule(container) {
-    const ws = container || document.getElementById('workspace');
+    const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
     if (!ws) return;
     ws.innerHTML = '';
 
@@ -347,7 +440,7 @@ const App = (() => {
   }
 
   function renderTransformModule(container) {
-    const ws = container || document.getElementById('workspace');
+    const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
     ws.innerHTML = '';
 
     const ds = AppState.get('activeDataset');
@@ -482,7 +575,7 @@ const App = (() => {
   }
 
   function renderAnalyzeModule(container) {
-    const ws = container || document.getElementById('workspace');
+    const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
     ws.innerHTML = '';
 
     const wrap = el('div', { class: 'analyze-workspace' });
@@ -581,7 +674,7 @@ const App = (() => {
   }
 
   function renderHome(container) {
-    const ws = container || document.getElementById('workspace');
+    const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
     ws.innerHTML = '';
     const screen = el('div', { class: 'home-screen' });
 
@@ -1078,7 +1171,7 @@ const App = (() => {
   function getCurrentModule() { return _currentModule; }
 
   return {
-    init, navigate, renderDataModule, updateStatusBar, updateTitleBar,
+    init, navigate, renderDataModule, updateStatusBar, updateNavigation, updateTitleBar,
     getCurrentModule, setMode, setDataSubview, triggerImport,
     exportDataCSV, exportDataXLSX, updateTopbarLang
   };
