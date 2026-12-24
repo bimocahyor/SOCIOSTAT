@@ -477,7 +477,7 @@ const ResearchIntelligence = (() => {
               'Zero differences are omitted by the current implementation. Confirm that paired rows represent the same participant or matched unit.',
               'Selisih nol dikeluarkan oleh implementasi saat ini. Pastikan baris berpasangan berasal dari peserta atau unit yang sama.',
               'openNonparametric',{test:'wilcoxon',before:measurements[0].name,after:measurements[1].name});
-            choose(primary,[make('paired_t','Paired-Samples T-Test','Uji t Berpasangan',
+            choose(primary,measurements.some(variable=>variable.kind==='ordinal')?[]:[make('paired_t','Paired-Samples T-Test','Uji t Berpasangan',
               'Compares the mean of paired differences.',
               'Membandingkan rata-rata selisih pengukuran berpasangan.',
               'Assess the distribution of the within-pair differences, not just the two raw measurements separately.',
