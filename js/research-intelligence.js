@@ -270,9 +270,10 @@ const ResearchIntelligence = (() => {
       if(datasetAvailable){
         completeCases=getCompleteCaseCount(dataset,selectedNames,numericNames);
         if(completeCases===0) addIssue('No complete usable cases remain for the selected variables.','Tidak ada kasus lengkap yang dapat digunakan untuk variabel terpilih.');
-        else if(completeCases!=null && completeCases<10) addCaution(
-          'Only '+completeCases+' complete case(s) are available. This may be too little for stable inference; adequacy depends on the model and design.',
-          'Hanya tersedia '+completeCases+' kasus lengkap. Jumlah ini mungkin terlalu sedikit untuk inferensi yang stabil; kecukupan bergantung pada model dan rancangan.'
+        else if(completeCases!=null && completeCases<10 &&
+          ['relationship','compare','effect','reliability','survival'].includes(value.goal)) addCaution(
+          'Only '+completeCases+' complete case(s) are available. This may be too little for stable inferential estimates; adequacy depends on the specific method, effect size, and design.',
+          'Hanya tersedia '+completeCases+' kasus lengkap. Jumlah ini mungkin terlalu sedikit untuk estimasi inferensial yang stabil; kecukupan bergantung pada metode, besar efek, dan rancangan.'
         );
       }
     };
@@ -685,6 +686,8 @@ const ResearchIntelligence = (() => {
       status=issues.length?'blocked':'needs-input';
     }else if(issues.length){
       status='blocked';
+    }else if(!datasetAvailable){
+      status='needs-input';
     }else if(cautions.length||alternatives.length){
       status='review';
     }else{
