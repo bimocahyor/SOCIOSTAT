@@ -89,6 +89,195 @@ const DataDiagnostics = (() => {
     };
   }
 
+
+  function solveLinearSystem(matrix, vector) {
+    const size=vector.length;
+    if(!size||matrix.length!==size||matrix.some(row=>row.length!==size))return null;
+    const augmented=matrix.map((row,i)=>row.map(Number).concat(Number(vector[i])));
+    let scale=1;
+    matrix.forEach(row=>row.forEach(value=>{scale=Math.max(scale,Math.abs(value));}));
+    for(let column=0;column<size;column++){
+      let pivot=column,best=Math.abs(augmented[column][column]);
+      for(let row=column+1;row<size;row++){
+        const candidate=Math.abs(augmented[row][column]);
+        if(candidate>best){best=candidate;pivot=row;}
+      }
+      if(!Number.isFinite(best)||best<=scale*1e-12)return null;
+      if(pivot!==column)[augmented[column],augmented[pivot]]=[augmented[pivot],augmented[column]];
+      const divisor=augmented[column][column];
+      for(let j=column;j<=size;j++)augmented[column][j]/=divisor;
+      for(let row=0;row<size;row++){
+        if(row===column)continue;
+        const factor=augmented[row][column];
+        for(let j=column;j<=size;j++)augmented[row][j]-=factor*augmented[column][j];
+      }
+    }
+    const solution=augmented.map(row=>row[size]);
+    return solution.every(Number.isFinite)?solution:null;
+  }
+
+  function fitOls(target,predictors) {
+    const n=target.length,k=predictors.length,columns=[new Array(n).fill(1),...predictors];
+    if(!n||predictors.some(column=>column.length!==n))return null;
+    const p=columns.length;
+    const gram=Array.from({length:p},(_,i)=>Array.from({length:p},(_,j)=>
+      columns[i].reduce((total,value,row)=>total+value*columns[j][row],0)));
+    const cross=columns.map(column=>column.reduce((total,value,row)=>total+value*target[row],0));
+    const coefficients=solveLinearSystem(gram,cross);
+    if(!coefficients)return null;
+    const fitted=Array.from({length:n},(_,row)=>columns.reduce((total,column,index)=>total+column[row]*coefficients[index],0));
+    const residuals=target.map((value,row)=>value-fitted[row]);
+    const meanTarget=Stats.mean(target);
+    const sse=residuals.reduce((total,value)=>total+value*value,0);
+    const sst=target.reduce((total,value)=>total+(value-meanTarget)**2,0);
+    const rSquared=sst>0?Math.max(0,Math.min(1,1-sse/sst)):null;
+    return {n,k,coefficients,fitted,residuals,sse,sst,rSquared};
+  }
+
+  function runRegressionDiagnostics(dataset,dependent,independent) {
+    if(!dataset||!Array.isArray(dataset.variables)||!Array.isArray(dataset.cases))
+      throw new Error(text('A valid dataset is required.','Dataset yang valid diperlukan.'));
+    const predictors=Array.isArray(independent)?[...new Set(independent.filter(Boolean))]:[];
+    if(!dependent||!predictors.length)throw new Error(text('Choose one dependent variable and at least one predictor.','Pilih satu variabel dependen dan minimal satu prediktor.'));
+    if(predictors.includes(dependent))throw new Error(text('The dependent variable cannot also be a predictor.','Variabel dependen tidak boleh sekaligus menjadi prediktor.'));
+    const names=[dependent,...predictors];
+    const definitions=new Map(dataset.variables.map(variable=>[String(variable.name),variable]));
+    if(names.some(name=>!definitions.has(name)))throw new Error(text('Some selected variables are not registered in the dataset.','Sebagian variabel terpilih tidak terdaftar dalam dataset.'));
+    if(names.some(name=>definitions.get(name).type!=='numeric'))throw new Error(text(
+      'This diagnostic accepts numeric variables only. Recode categorical predictors (for example, as dummy variables) intentionally first.',
+      'Diagnostik ini hanya menerima variabel numerik. Kodekan prediktor kategorik (misalnya menjadi variabel dummy) terlebih dahulu.'
+    ));
+    const target=[],predictorColumns=predictors.map(()=>[]);
+    let excluded=0;
+    dataset.cases.forEach(row=>{
+      if(!row||typeof row!=='object'||Array.isArray(row)){excluded++;return;}
+      const values=names.map(name=>{
+        const definition=definitions.get(name),raw=own(row,name)?row[name]:undefined;
+        if(DataQuality.isMissingValue(raw,definition))return null;
+        const parsed=numericValue(raw);
+        return parsed?parsed.value:null;
+      });
+      if(values.some(value=>value===null)){excluded++;return;}
+      target.push(values[0]);
+      values.slice(1).forEach((value,index)=>predictorColumns[index].push(value));
+    });
+    const n=target.length,k=predictors.length;
+    if(n<k+3)throw new Error(text('There are not enough complete cases. The diagnostic needs at least k + 3 complete observations.','Kasus lengkap belum cukup. Diagnostik membutuhkan minimal k + 3 observasi lengkap.'));
+    const targetSorted=Stats.sortNum(target);
+    if(targetSorted[targetSorted.length-1]===targetSorted[0])throw new Error(text('The dependent variable has no variation.','Variabel dependen tidak memiliki variasi.'));
+    if(predictorColumns.some(column=>{
+      const sorted=Stats.sortNum(column);
+      return sorted[sorted.length-1]===sorted[0];
+    }))throw new Error(text('At least one predictor is constant.','Setidaknya satu prediktor bersifat konstan.'));
+    const model=fitOls(target,predictorColumns);
+    if(!model)throw new Error(text('The design matrix is singular. Perfect multicollinearity or redundant predictors may be present.','Matriks desain singular. Kemungkinan terdapat multikolinearitas sempurna atau prediktor redundan.'));
+    const residualDf=n-k-1,residualStandardError=Math.sqrt(model.sse/residualDf);
+    const adjustedRSquared=1-(1-model.rSquared)*(n-1)/residualDf;
+    const vif=predictors.map((name,index)=>{
+      if(k===1)return{variable:name,value:1,tolerance:1,status:'low'};
+      const others=predictorColumns.filter((_,otherIndex)=>otherIndex!==index);
+      const auxiliary=fitOls(predictorColumns[index],others);
+      if(!auxiliary||auxiliary.rSquared==null)return{variable:name,value:null,tolerance:null,status:'unavailable'};
+      const value=auxiliary.rSquared>=1-1e-10?Infinity:1/(1-auxiliary.rSquared);
+      return{variable:name,value,tolerance:Number.isFinite(value)?1/value:0,status:value>10?'high':value>5?'moderate':'low'};
+    });
+    const squaredResiduals=model.residuals.map(value=>value*value);
+    const bpAuxiliary=fitOls(squaredResiduals,predictorColumns);
+    const bpStatistic=bpAuxiliary&&bpAuxiliary.rSquared!=null?n*bpAuxiliary.rSquared:null;
+    const bpPValue=Number.isFinite(bpStatistic)?Math.max(0,Math.min(1,1-Stats.chi2Cdf(bpStatistic,k))):null;
+    return {
+      dependent,independent:predictors,n,excluded,residualDf,
+      modelSummary:{rSquared:model.rSquared,adjustedRSquared,residualStandardError,r:Math.sqrt(Math.max(0,model.rSquared))},
+      coefficients:[{name:'(Constant)',value:model.coefficients[0]}].concat(predictors.map((name,index)=>({name,value:model.coefficients[index+1]}))),
+      vif,
+      breuschPagan:{statistic:bpStatistic,df:k,pValue:bpPValue,rSquared:bpAuxiliary&&bpAuxiliary.rSquared,status:bpPValue==null?'unavailable':bpPValue<.05?'evidence':'no-evidence'},
+      residuals:model.residuals,fitted:model.fitted,
+      residualDistribution:{
+        histogram:histogram(model.residuals),
+        skewness:model.residuals.length>=3?Stats.skewness(model.residuals):null,
+        excessKurtosis:model.residuals.length>=4?Stats.kurtosis(model.residuals):null
+      },
+      notes:[
+        text('The model uses listwise complete cases among the selected variables. The active dataset filter is not applied.','Model menggunakan kasus lengkap (listwise) pada variabel yang dipilih. Filter dataset aktif tidak diterapkan.'),
+        text('VIF thresholds of 5 and 10 are common screening heuristics, not universal decision rules.','Ambang VIF 5 dan 10 merupakan pedoman penyaringan yang umum, bukan aturan keputusan universal.'),
+        text('The Breusch–Pagan p-value uses an asymptotic chi-square reference. A small p-value is evidence against constant residual variance, not proof of its cause.','Nilai p Breusch–Pagan menggunakan acuan asimtotik Chi-Square. Nilai p kecil merupakan bukti menentang varians residual konstan, bukan bukti penyebabnya.'),
+        text('Residual histogram, skewness, and kurtosis are descriptive. They do not replace a Q–Q plot or context-specific model assessment.','Histogram residual, skewness, dan kurtosis bersifat deskriptif. Ketiganya tidak menggantikan Q–Q plot atau penilaian model sesuai konteks.')
+      ]
+    };
+  }
+
+  function renderResidualVsFitted(model) {
+    const x=model.fitted,y=model.residuals;
+    if(!x.length||x.length!==y.length)return el('div',{class:'dq-empty-note'},text('Residual plot unavailable.','Plot residual tidak tersedia.'));
+    let xMin=Infinity,xMax=-Infinity,yMin=Infinity,yMax=-Infinity;
+    x.forEach(value=>{xMin=Math.min(xMin,value);xMax=Math.max(xMax,value);});
+    y.forEach(value=>{yMin=Math.min(yMin,value);yMax=Math.max(yMax,value);});
+    const xPad=(xMax-xMin)||1,yPad=(yMax-yMin)||1;
+    xMin-=xPad*.08;xMax+=xPad*.08;yMin-=yPad*.12;yMax+=yPad*.12;
+    const W=600,H=250,L=52,R=16,T=14,B=34,PW=W-L-R,PH=H-T-B;
+    const sx=value=>L+(value-xMin)/(xMax-xMin)*PW,sy=value=>T+PH-(value-yMin)/(yMax-yMin)*PH;
+    const svg=createSvg('svg',{viewBox:'0 0 600 250',role:'img','aria-label':text('Residuals versus fitted values','Residual terhadap nilai prediksi')});
+    for(let i=0;i<=4;i++){
+      const gy=T+i*PH/4,gx=L+i*PW/4;
+      svg.appendChild(createSvg('line',{x1:L,y1:gy,x2:W-R,y2:gy,stroke:'#e8edf5','stroke-width':1}));
+      svg.appendChild(createSvg('line',{x1:gx,y1:T,x2:gx,y2:T+PH,stroke:'#eef1f6','stroke-width':1}));
+    }
+    const zero=sy(0);
+    svg.appendChild(createSvg('line',{x1:L,y1:zero,x2:W-R,y2:zero,stroke:'#d97757','stroke-width':1.5,'stroke-dasharray':'5 4'}));
+    const stride=Math.max(1,Math.ceil(x.length/500));
+    for(let i=0;i<x.length;i+=stride)svg.appendChild(createSvg('circle',{cx:sx(x[i]),cy:sy(y[i]),r:3.4,fill:'#536bd6',opacity:.72}));
+    svg.appendChild(createSvg('text',{x:W/2,y:H-6,'text-anchor':'middle',fill:'#77859a','font-size':10},text('Fitted value','Nilai prediksi')));
+    svg.appendChild(createSvg('text',{x:13,y:H/2,transform:'rotate(-90 13 '+(H/2)+')','text-anchor':'middle',fill:'#77859a','font-size':10},'Residual'));
+    return svg;
+  }
+
+  function renderRegressionResult(model) {
+    const root=el('div',{class:'dq-model-result'});
+    const summary=[
+      [text('Complete cases','Kasus lengkap'),model.n],
+      ['R²',number(model.modelSummary.rSquared,4)],
+      [text('Adjusted R²','R² terkoreksi'),number(model.modelSummary.adjustedRSquared,4)],
+      [text('Residual SE','SE residual'),number(model.modelSummary.residualStandardError,4)]
+    ];
+    const cards=summary.map(([label,value])=>el('div',{class:'dq-detail-metric'},el('span',{},label),el('strong',{},String(value))));
+    root.appendChild(el('div',{class:'dq-detail-metrics'},...cards));
+
+    const coefficientTable=el('table',{class:'dq-model-table'});
+    coefficientTable.appendChild(el('thead',{},el('tr',{},el('th',{},text('Term','Komponen')),el('th',{},text('Estimate','Estimasi')))));
+    const coefficientBody=el('tbody');
+    model.coefficients.forEach(item=>coefficientBody.appendChild(el('tr',{},el('td',{},item.name),el('td',{},number(item.value,6)))));
+    coefficientTable.appendChild(coefficientBody);
+    root.appendChild(el('section',{class:'dq-model-subsection'},el('h4',{},text('Regression coefficients','Koefisien regresi')),coefficientTable));
+
+    const vifTable=el('table',{class:'dq-model-table'});
+    vifTable.appendChild(el('thead',{},el('tr',{},el('th',{},text('Predictor','Prediktor')),el('th',{},'VIF'),el('th',{},text('Tolerance','Toleransi')),el('th',{},text('Screening','Penyaringan')))));
+    const vifBody=el('tbody');
+    model.vif.forEach(item=>{
+      const status=item.status==='high'?text('High','Tinggi'):item.status==='moderate'?text('Review','Tinjau'):item.status==='unavailable'?text('Unavailable','Tidak tersedia'):text('Lower flag','Penanda rendah');
+      vifBody.appendChild(el('tr',{},el('td',{},item.variable),el('td',{},item.value==null?'—':Number.isFinite(item.value)?number(item.value,3):'∞'),el('td',{},item.tolerance==null?'—':number(item.tolerance,3)),el('td',{},status)));
+    });
+    vifTable.appendChild(vifBody);
+    root.appendChild(el('section',{class:'dq-model-subsection'},el('h4',{},text('Multicollinearity screening (VIF)','Pemeriksaan multikolinearitas (VIF)')),vifTable,
+      el('p',{class:'dq-subnote'},text('VIF is calculated by regressing each predictor on the remaining predictors.','VIF dihitung dengan meregresikan setiap prediktor terhadap prediktor lainnya.'))));
+
+    const bp=model.breuschPagan;
+    const bpValues=el('div',{class:'dq-bp-values'},el('span',{},'LM = '+(bp.statistic==null?'—':number(bp.statistic,4))),el('span',{},'df = '+bp.df),el('strong',{},'p = '+(bp.pValue==null?'—':number(bp.pValue,4))));
+    const bpCard=el('div',{class:'dq-bp-card'},el('div',{},el('h4',{},'Breusch–Pagan'),el('p',{},text('Evidence of non-constant residual variance','Indikasi varians residual tidak konstan')),bpValues));
+    if(bp.status==='evidence')bpCard.classList.add('has-evidence');
+    root.appendChild(el('section',{class:'dq-model-subsection'},bpCard,el('p',{class:'dq-caveat'},bp.status==='evidence'
+      ?text('The test indicates evidence against constant residual variance at the 5% level. Inspect the residual plot and consider model specification or robust standard errors.','Uji menunjukkan bukti menentang varians residual konstan pada taraf 5%. Periksa plot residual dan pertimbangkan spesifikasi model atau standard error robust.')
+      :bp.status==='no-evidence'
+        ?text('The test did not detect evidence against constant residual variance at the 5% level. This is not proof of homoscedasticity.','Uji tidak mendeteksi bukti yang menentang varians residual konstan pada taraf 5%. Ini bukan bukti pasti bahwa homoskedastisitas terpenuhi.')
+        :text('The test could not be estimated for this model.','Uji tidak dapat diestimasi untuk model ini.'))));
+
+    root.appendChild(el('section',{class:'dq-model-subsection'},el('h4',{},text('Residuals versus fitted values','Residual terhadap nilai prediksi')),el('div',{class:'dq-chart-wrap'},renderResidualVsFitted(model))));
+    root.appendChild(el('section',{class:'dq-model-subsection'},el('h4',{},text('Residual distribution','Distribusi residual')),
+      renderNumericChart({numeric:{n:model.n},histogram:model.residualDistribution.histogram}),
+      el('p',{class:'dq-subnote'},text('Residual skewness: ','Skewness residual: ')+number(model.residualDistribution.skewness)+' · '+text('Excess kurtosis: ','Kurtosis berlebih: ')+number(model.residualDistribution.excessKurtosis))));
+    root.appendChild(el('div',{class:'dq-model-notes'},...model.notes.map(note=>el('p',{},note))));
+    return root;
+  }
+
   async function analyzeDataset(dataset, onProgress) {
     const progress = typeof onProgress === 'function' ? onProgress : () => {};
     if (!dataset || !Array.isArray(dataset.variables) || !Array.isArray(dataset.cases)) {
@@ -559,7 +748,8 @@ const DataDiagnostics = (() => {
       text('This scan is read-only. It does not edit, remove, or recode dataset values.', 'Pemeriksaan ini hanya membaca data. Nilai dataset tidak diedit, dihapus, atau dikodekan ulang.'));
     const findingsSection = el('section', { class: 'dq-section' });
     const variablesSection = el('section', { class: 'dq-section' });
-    root.append(header, progress, summary, notice, findingsSection, variablesSection);
+    const modelSection = el('section', { class: 'dq-section' });
+    root.append(header, progress, summary, notice, findingsSection, variablesSection, modelSection);
     container.appendChild(root);
 
     if (!dataset) {
@@ -572,7 +762,7 @@ const DataDiagnostics = (() => {
       return;
     }
 
-    let report = null, scanSequence = 0, selectedName = null, searchTerm = '', showIssuesOnly = false;
+    let report = null, activeDataset = dataset, scanSequence = 0, selectedName = null, searchTerm = '', showIssuesOnly = false;
     const exportJsonButton = header.querySelector('#dq-export-json');
     const exportCsvButton = header.querySelector('#dq-export-csv');
     const fill = progress.querySelector('.dq-progress-fill');
@@ -706,6 +896,72 @@ const DataDiagnostics = (() => {
       }
     }
 
+    function renderModelSection() {
+      modelSection.innerHTML = '';
+      const numericProfiles = (report && report.variables || []).filter(profile =>
+        profile.type === 'numeric' && profile.numeric && profile.numeric.n > 0);
+      modelSection.appendChild(el('div', { class:'dq-section-heading' },
+        el('div', {},
+          el('h2', {}, text('Regression model diagnostics', 'Diagnostik model regresi')),
+          el('p', {}, text('Run a read-only OLS diagnostic using selected numeric variables.',
+            'Jalankan diagnostik OLS hanya-baca dengan variabel numerik yang dipilih.')))));
+      if (numericProfiles.length < 2) {
+        modelSection.appendChild(el('div',{class:'dq-empty-state'},
+          el('strong',{},text('At least two numeric variables are required.','Diperlukan minimal dua variabel numerik.')),
+          el('p',{},text('Use numeric variables for the outcome and at least one predictor. Categorical variables must be recoded intentionally (for example, as dummy variables) first.',
+            'Gunakan variabel numerik untuk variabel hasil dan minimal satu prediktor. Variabel kategorik harus dikodekan ulang secara sengaja (misalnya menjadi variabel dummy) terlebih dahulu.'))));
+        return;
+      }
+      const controls = el('div',{class:'dq-model-controls'});
+      const dependentWrap = el('label',{class:'dq-model-control'},el('span',{},text('Dependent variable (Y)','Variabel dependen (Y)')));
+      const dependentSelect = el('select',{class:'dq-model-select'});
+      numericProfiles.forEach(profile=>dependentSelect.appendChild(el('option',{value:profile.name},profile.label+' ('+profile.name+')')));
+      dependentWrap.appendChild(dependentSelect);
+      const predictorWrap = el('div',{class:'dq-model-predictors'});
+      const predictorTitle = el('strong',{},text('Predictors (X)','Prediktor (X)'));
+      const predictorOptions = el('div',{class:'dq-model-predictor-options'});
+      predictorWrap.append(predictorTitle,predictorOptions);
+      const runButton = el('button',{type:'button',class:'dq-button dq-button-primary'},text('Run model checks','Jalankan diagnostik model'));
+      const resultArea = el('div',{class:'dq-model-output'},el('div',{class:'dq-empty-note'},text('Choose variables and run the diagnostic to see VIF and Breusch–Pagan results.',
+        'Pilih variabel dan jalankan diagnostik untuk melihat hasil VIF dan Breusch–Pagan.')));
+      controls.append(dependentWrap,predictorWrap,runButton);
+      modelSection.append(controls,resultArea);
+      let predictorInputs=[];
+      function refreshPredictors() {
+        predictorOptions.innerHTML='';
+        predictorInputs=[];
+        const dependent=dependentSelect.value;
+        numericProfiles.filter(profile=>profile.name!==dependent).forEach((profile,index)=>{
+          const input=el('input',{type:'checkbox',value:profile.name});
+          input.checked=index===0;
+          predictorInputs.push({name:profile.name,input});
+          predictorOptions.appendChild(el('label',{class:'dq-model-predictor-option'},input,el('span',{},profile.label+' ('+profile.name+')')));
+        });
+      }
+      dependentSelect.addEventListener('change',refreshPredictors);
+      refreshPredictors();
+      runButton.addEventListener('click',()=>{
+        const selectedPredictors=predictorInputs.filter(item=>item.input.checked).map(item=>item.name);
+        resultArea.innerHTML='';
+        if(!selectedPredictors.length){
+          resultArea.appendChild(el('div',{class:'dq-empty-state'},el('strong',{},text('Select at least one predictor.','Pilih minimal satu prediktor.'))));
+          return;
+        }
+        runButton.disabled=true;
+        runButton.textContent=text('Calculating…','Menghitung…');
+        try {
+          resultArea.appendChild(renderRegressionResult(runRegressionDiagnostics(activeDataset,dependentSelect.value,selectedPredictors)));
+        } catch(error) {
+          resultArea.appendChild(el('div',{class:'dq-empty-state dq-model-error'},
+            el('strong',{},text('Model diagnostics could not be calculated.','Diagnostik model tidak dapat dihitung.')),
+            el('p',{},error.message||String(error))));
+        } finally {
+          runButton.disabled=false;
+          runButton.textContent=text('Run model checks','Jalankan diagnostik model');
+        }
+      });
+    }
+
     async function runScan() {
       const mySequence = ++scanSequence;
       progress.classList.remove('is-complete');
@@ -718,6 +974,7 @@ const DataDiagnostics = (() => {
       fill.style.width = '0%';
       progressLabel.textContent = text('Scanning dataset…', 'Memeriksa dataset…');
       const currentDataset = AppState.get('activeDataset');
+      activeDataset = currentDataset;
       try {
         const nextReport = await analyzeDataset(currentDataset, (value, label) => {
           if (mySequence !== scanSequence) return;
@@ -729,6 +986,7 @@ const DataDiagnostics = (() => {
         renderSummary();
         renderFindings();
         renderVariables();
+        renderModelSection();
         exportJsonButton.disabled = !!report.fatal;
         exportCsvButton.disabled = !!report.fatal;
         fill.style.width = '100%';
@@ -745,5 +1003,5 @@ const DataDiagnostics = (() => {
     runScan();
   }
 
-  return { analyzeDataset, exportPayload, exportProfilesCsv, render };
+  return { analyzeDataset, runRegressionDiagnostics, exportPayload, exportProfilesCsv, render };
 })();
