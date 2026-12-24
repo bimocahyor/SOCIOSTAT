@@ -427,8 +427,8 @@ const StatProcs = (() => {
       const numericMeta=dataset.variables.find(variable=>variable.name===numericName);
       const binaryLevel=String(binaryMeta?.measurementLevel||binaryMeta?.measurement_level||'').toLowerCase();
       const numericLevel=String(numericMeta?.measurementLevel||numericMeta?.measurement_level||'').toLowerCase();
-      if(!binaryMeta||binaryLevel!=='nominal'||!['numeric','number','integer','float'].includes(String(binaryMeta.type||'').toLowerCase())){
-        return _err('correlation','INVALID_BINARY','The binary variable must be numeric-coded nominal data for this procedure engine.','','Use a nominal variable with exactly two observed categories.');
+      if(!binaryMeta||binaryLevel!=='nominal'||!['numeric','number','integer','float','string','boolean'].includes(String(binaryMeta.type||'').toLowerCase())){
+        return _err('correlation','INVALID_BINARY','The binary variable must be nominal data for this procedure engine.','','Use a nominal variable with exactly two observed categories.');
       }
       if(!numericMeta||!['numeric','number','integer','float'].includes(String(numericMeta.type||'').toLowerCase())||
         ['nominal','ordinal'].includes(numericLevel)){
