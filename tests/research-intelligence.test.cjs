@@ -31,6 +31,10 @@ function makeDataset(){
     {name:'age',type:'numeric',measurementLevel:'scale'},
     {name:'income',type:'numeric',measurementLevel:'scale'},
     {name:'attitude',type:'numeric',measurementLevel:'ordinal'},
+    {name:'attitude2',type:'numeric',measurementLevel:'ordinal'},
+    {name:'likert1',type:'numeric',measurementLevel:'ordinal'},
+    {name:'likert2',type:'numeric',measurementLevel:'ordinal'},
+    {name:'likert3',type:'numeric',measurementLevel:'ordinal'},
     {name:'pre',type:'numeric',measurementLevel:'scale'},
     {name:'post',type:'numeric',measurementLevel:'scale'},
     {name:'follow',type:'numeric',measurementLevel:'scale'},
@@ -39,6 +43,7 @@ function makeDataset(){
     {name:'group3',type:'string',measurementLevel:'nominal'},
     {name:'y',type:'numeric',measurementLevel:'scale'},
     {name:'ybin',type:'numeric',measurementLevel:'nominal'},
+    {name:'ybin12',type:'numeric',measurementLevel:'nominal'},
     {name:'nominal_code',type:'numeric',measurementLevel:'nominal'},
     {name:'region',type:'string',measurementLevel:'nominal'},
     {name:'time',type:'numeric',measurementLevel:'scale'},
@@ -58,6 +63,10 @@ function makeDataset(){
       age,
       income:index===11?'not-a-number':28000+index*1250,
       attitude:(index%5)+1,
+      attitude2:((index+1)%5)+1,
+      likert1:(index%5)+1,
+      likert2:((index+1)%5)+1,
+      likert3:((index+2)%5)+1,
       pre:10+index,
       post:12+index+(index%2),
       follow:13+index,
@@ -66,6 +75,7 @@ function makeDataset(){
       group3,
       y:5+(2.1*age)+(index%3),
       ybin:index%2,
+      ybin12:index%2?2:1,
       nominal_code:index%2,
       region:index%2===0?'Urban':'Rural',
       time:2+index,
@@ -135,10 +145,13 @@ const rankGroups=assess({goal:'compare',comparisonDesign:'independent',groupCoun
 expectPrimary('three independent skewed groups',rankGroups,'kruskalwallis');
 assert.ok(rankGroups.alternatives.some(x=>x.id==='anova_oneway'));
 
+const ordinalGroups=assess({goal:'compare',comparisonDesign:'independent',variables:{outcome:'attitude',group:'group'}});
+expectPrimary('ordinal outcome across two groups',ordinalGroups,'mannwhitney');
+assert.equal(ordinalGroups.alternatives.length,0,'ordinal outcome must not offer a mean-comparison t-test as an alternative');
+
 const paired=assess({goal:'compare',comparisonDesign:'paired',variables:{measurements:['pre','post']}});
 expectPrimary('paired numeric measurements',paired,'paired_t');
-const pairedRank=assess({goal:'compare',comparisonDesign:'paired',distribution:'ordinal_or_skewed',
-  variables:{measurements:['pre','post']}});
+const pairedRank=assess({goal:'compare',comparisonDesign:'paired',variables:{measurements:['attitude','attitude2']}});
 expectPrimary('paired rank measurements',pairedRank,'wilcoxon');
 
 const repeated=assess({goal:'compare',comparisonDesign:'repeated',variables:{measurements:['pre','post','follow']}});
@@ -153,6 +166,18 @@ expectPrimary('numeric outcome model',linear,'linear_regression');
 const logistic=assess({goal:'effect',effectAim:'association',variables:{outcome:'ybin',predictors:['age','x']}});
 expectPrimary('binary logistic model',logistic,'logistic_regression');
 
+const logisticWithBinaryPredictor=assess({goal:'effect',variables:{outcome:'ybin',predictors:['nominal_code']}});
+expectPrimary('logistic model with numeric 0/1 predictor',logisticWithBinaryPredictor,'logistic_regression');
+
+const invalidBinaryCoding=assess({goal:'effect',variables:{outcome:'ybin12',predictors:['age']}});
+assert.equal(invalidBinaryCoding.primary,null,'binary outcome coded 1/2 must not be silently treated as 0/1');
+assert.ok(invalidBinaryCoding.issues.some(item=>/0\/1/.test(item.en)));
+
+const categoricalEffect=assess({goal:'effect',variables:{outcome:'y',predictors:['group3']}});
+expectPrimary('numeric outcome with three-category predictor',categoricalEffect,'anova_oneway');
+const categoricalEffectRank=assess({goal:'effect',distribution:'ordinal_or_skewed',variables:{outcome:'y',predictors:['group3']}});
+expectPrimary('skewed numeric outcome with three-category predictor',categoricalEffectRank,'kruskalwallis');
+
 const causal=assess({goal:'effect',effectAim:'causal',causalDesign:'observational',
   variables:{outcome:'y',predictors:['age','x']}});
 expectPrimary('observational causal-language model',causal,'linear_regression');
@@ -166,9 +191,17 @@ assert.ok(unsupportedNominal.issues.length>0);
 
 const reliability=assess({goal:'reliability',variables:{items:['item1','item2','item3']}});
 expectPrimary('scale reliability',reliability,'reliability');
+const ordinalReliability=assess({goal:'reliability',variables:{items:['likert1','likert2','likert3']}});
+expectPrimary('ordinal Likert reliability',ordinalReliability,'reliability');
+assert.ok(ordinalReliability.cautions.some(item=>/ordinal/i.test(item.en)),
+  'ordinal scale items must carry an explicit numeric-alpha limitation');
 const factor=assess({goal:'factor',variables:{items:['item1','item2','item3']}});
 expectPrimary('exploratory factor analysis',factor,'factor_analysis');
 assert.equal(factor.primary.parameters.extraction,'paf');
+const ordinalFactor=assess({goal:'factor',variables:{items:['likert1','likert2','likert3']}});
+expectPrimary('ordinal Likert factor analysis',ordinalFactor,'factor_analysis');
+assert.ok(ordinalFactor.cautions.some(item=>/polychoric/i.test(item.en)),
+  'ordinal factor indicators must disclose that polychoric factor analysis is unavailable');
 const cluster=assess({goal:'cluster',variables:{items:['age','income']},manual:{clusterCount:2}});
 expectPrimary('numeric clustering',cluster,'kmeans');
 assert.equal(cluster.primary.parameters.k,2);
