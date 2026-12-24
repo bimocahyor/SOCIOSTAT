@@ -103,6 +103,7 @@ const ResearchIntelligence = (() => {
           ?distinctNumeric.size+distinctInvalidNumeric.size:distinct.size,
         numericValid, numericText, invalidNumeric,
         levels:[...levels.entries()].map(([key,item])=>({key,count:item.count,value:item.value})),
+        numericDistinctValues:[...distinctNumeric].sort((a,b)=>a-b),
         numericMin:numericValues.length ? numericValues.reduce((min,value)=>Math.min(min,value),Infinity) : null,
         numericMax:numericValues.length ? numericValues.reduce((max,value)=>Math.max(max,value),-Infinity) : null,
         constant:valid>0 && (String(variable.type||'').toLowerCase()==='numeric'
@@ -526,7 +527,7 @@ const ResearchIntelligence = (() => {
       const predictors=requireMultiple(value.variables.predictors,'predictors',1);
       if(y&&predictors.length){
         const predictorKinds=[...new Set(predictors.map(variable=>variable.kind))];
-        const allNumeric=predictorKinds.length===1&&predictorKinds[0]==='numeric';
+        const allNumeric=predictors.every(variable=>variable.type==='numeric'&&(variable.kind==='numeric'||variable.kind==='binary'));
         if(y.kind==='numeric'&&allNumeric){
           primary=make('linear_regression','Multiple Linear Regression','Regresi Linear Berganda',
             'Models a numeric outcome using one or more numeric predictors, conditional on the model specification.',
@@ -594,13 +595,13 @@ const ResearchIntelligence = (() => {
           complete([y.name,group.name],[]);
         } else if(y.kind==='binary'){
           const binaryOk=datasetAvailable
-            ? y.numericValid===y.valid && y.distinctCount===2
-            : value.manual.outcomeKind==='binary' || value.outcomeKind==='binary';
+            ? y.numericValid===y.valid && y.distinctCount===2 && y.numericDistinctValues.includes(0) && y.numericDistinctValues.includes(1)
+            : value.manual.outcomeKind==='binary' && value.manual.binaryCoding==='zero_one';
           if(!binaryOk) addIssue(
             'The selected Y variable is not demonstrably binary. Recode it to two numeric categories (usually 0/1) and verify event coding before logistic regression.',
             'Variabel Y terpilih belum terbukti biner. Kodekan menjadi dua kategori numerik (biasanya 0/1) dan pastikan pengodean kejadian sebelum regresi logistik.'
           );
-          else if(!predictors.every(variable=>variable.kind==='numeric')){
+          else if(!predictors.every(variable=>variable.type==='numeric'&&(variable.kind==='numeric'||variable.kind==='binary'))){
             addIssue(
               'The current logistic regression dialog is safest with numeric predictors. Recode categorical predictors into justified dummy variables before analysis.',
               'Dialog regresi logistik saat ini paling aman digunakan dengan prediktor numerik. Kodekan prediktor kategorik menjadi variabel dummy yang beralasan sebelum analisis.'
