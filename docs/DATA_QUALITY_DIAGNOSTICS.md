@@ -29,3 +29,15 @@ The JSON report exports summary statistics, structural findings, and variable pr
 ## Performance
 
 The scanner yields back to the browser between row and variable chunks. This helps keep the interface responsive on larger datasets, although very large datasets still depend on available browser memory and device performance.
+
+
+## Model-level regression diagnostics
+
+The workspace also provides a separate, read-only OLS diagnostic panel. Users select one numeric dependent variable and one or more numeric predictors. The tool uses complete cases across the selected variables and does not apply the active analysis filter.
+
+- Model summary: R², adjusted R², residual standard error, and coefficient estimates.
+- Multicollinearity: VIF and tolerance for each predictor. A single-predictor model has VIF = 1 by definition.
+- Heteroskedasticity screening: Breusch–Pagan LM statistic with an asymptotic chi-square reference and degrees of freedom equal to the number of predictors.
+- Residual diagnostics: residual-versus-fitted plot, residual histogram, skewness, and excess kurtosis.
+
+The regression diagnostic is exploratory and separate from the main regression procedure. VIF cutoffs (5 and 10) are screening heuristics. A Breusch–Pagan p-value below 0.05 indicates evidence against constant residual variance under the test's assumptions; it does not identify the cause. A non-significant result does not prove homoscedasticity. Residual plots and research context remain necessary. Residual skewness, kurtosis, and the histogram are descriptive and do not establish normality.

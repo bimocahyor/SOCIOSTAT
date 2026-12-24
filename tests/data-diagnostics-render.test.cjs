@@ -115,12 +115,13 @@ const dataset = {
   name:'Render smoke test',
   variables:[
     { name:'score', type:'numeric', measurementLevel:'scale' },
+    { name:'age', type:'numeric', measurementLevel:'scale' },
     { name:'group', type:'string', measurementLevel:'nominal' }
   ],
   cases:[
-    { score:1, group:'A' }, { score:2, group:'A' }, { score:3, group:'B' },
-    { score:4, group:'B' }, { score:5, group:'B' }, { score:100, group:'A' },
-    { score:null, group:'A' }
+    { score:1, age:18, group:'A' }, { score:2, age:22, group:'A' }, { score:3, age:25, group:'B' },
+    { score:4, age:29, group:'B' }, { score:5, age:31, group:'B' }, { score:100, age:42, group:'A' },
+    { score:null, age:35, group:'A' }
   ]
 };
 const context = {
@@ -148,6 +149,8 @@ vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-diagnostics.js'), 'utf
   assert.ok(root.querySelector('.dq-variable-table'), 'variable profile table should render');
   assert.ok(root.querySelector('.dq-detail-card'), 'selected variable detail should render');
   assert.ok(root.querySelector('.dq-chart-wrap svg'), 'numeric variable histogram should render');
+  assert.ok(root.querySelector('.dq-model-controls'), 'model diagnostic controls should render when numeric variables are available');
+  assert.ok(root.querySelector('.dq-model-select'), 'dependent variable selector should render');
 
   lang.value = 'en';
   const englishRoot = new MockNode('div');
@@ -155,6 +158,7 @@ vm.runInContext(fs.readFileSync(path.join(rootPath, 'data-diagnostics.js'), 'utf
   await new Promise(resolve => setTimeout(resolve, 80));
   assert.ok(englishRoot.textContent.includes('Data Quality & Diagnostics'), 'English page title should render');
   assert.ok(englishRoot.textContent.includes('Variable profiles'), 'English profile heading should render');
+  assert.ok(englishRoot.textContent.includes('Regression model diagnostics'), 'English regression diagnostics heading should render');
 
   console.log('SOCIOSTAT data diagnostics UI render tests: PASS');
 })().catch(error => {

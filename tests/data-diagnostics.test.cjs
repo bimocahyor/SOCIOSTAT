@@ -98,5 +98,42 @@ const diagnostics = context.__Diagnostics;
   });
   assert.ok(duplicateNames.findings.some(v => v.code === 'duplicate-variable-name'));
 
+  const modelNoise = [1,-1,2,-2,3,-3,4,-4,5,-5,8,-8,6,-6,9,-9,4,-4];
+  const modelJitter = [0,1,-1,0,1,-1,0,1,-1,0,1,-1,0,1,-1,0,1,-1];
+  const modelDataset = {
+    name:'Regression diagnostics benchmark',
+    variables:[
+      {name:'x1',type:'numeric',measurementLevel:'scale'},
+      {name:'x2',type:'numeric',measurementLevel:'scale'},
+      {name:'y',type:'numeric',measurementLevel:'scale'}
+    ],
+    cases:modelNoise.map((error,index)=>{
+      const x1=index+1,x2=2*x1+modelJitter[index];
+      return {x1,x2,y:5+1.5*x1-.7*x2+error};
+    }).concat([{x1:null,x2:12,y:40}])
+  };
+  const modelBefore=JSON.stringify(modelDataset);
+  const model=diagnostics.runRegressionDiagnostics(modelDataset,'y',['x1','x2']);
+  assert.equal(model.n,18,'model diagnostics should use complete cases only');
+  assert.equal(model.excluded,1,'incomplete model rows should be counted separately');
+  assert.ok(model.vif.every(item=>item.value>5),'correlated predictors should trigger elevated VIF screening');
+  assert.ok(Number.isFinite(model.breuschPagan.statistic),'Breusch-Pagan LM statistic should be finite');
+  assert.ok(Number.isFinite(model.breuschPagan.pValue),'Breusch-Pagan reference p-value should be finite');
+  assert.equal(model.residuals.length,model.n);
+  assert.equal(model.fitted.length,model.n);
+  assert.ok(model.residualDistribution.histogram.length>0);
+  assert.equal(JSON.stringify(modelDataset),modelBefore,'model diagnostics must not mutate the source data');
+
+  const singlePredictor=diagnostics.runRegressionDiagnostics(modelDataset,'y',['x1']);
+  assert.equal(singlePredictor.vif[0].value,1,'a single-predictor model has VIF 1');
+
+  const singularDataset={
+    name:'Perfect collinearity',
+    variables:[{name:'x1',type:'numeric'},{name:'x2',type:'numeric'},{name:'y',type:'numeric'}],
+    cases:Array.from({length:10},(_,index)=>({x1:index+1,x2:(index+1)*2,y:index*index+3}))
+  };
+  assert.throws(()=>diagnostics.runRegressionDiagnostics(singularDataset,'y',['x1','x2']),/singular/i,
+    'perfectly collinear predictors must be rejected');
+
   console.log('SOCIOSTAT data diagnostics tests: PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });
