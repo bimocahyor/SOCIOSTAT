@@ -431,6 +431,7 @@ const ResearchGuide = (() => {
       case 'openDescriptives': D.openDescriptives(p.variables||[]); break;
       case 'openCrosstabs': D.openCrosstabs(p.row_variable,p.column_variable); break;
       case 'openCorrelation': D.openCorrelation(p.method,p.variables||[]); break;
+      case 'openPointBiserial': D.openPointBiserial(p.binary_variable,p.numeric_variable,p.binary_one_value); break;
       case 'openOneSampleT': D.openOneSampleT(p.variables||[],p.referenceValue); break;
       case 'openIndepT': D.openIndepT(p.outcome,p.group,p.group1,p.group2); break;
       case 'openPairedT': D.openPairedT(p.before,p.after); break;
