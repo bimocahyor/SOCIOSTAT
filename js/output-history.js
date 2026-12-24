@@ -34,6 +34,7 @@ const Output = (() => {
       kaplan_meier:'Kaplan-Meier Survival', kmeans:'K-Means Cluster Analysis',
       probability_calculator:'Probability Calculator (Normal)',
     };
+    if(procedure==='correlation'&&params?.method==='point_biserial')return 'Point-Biserial Correlation';
     return map[procedure]||procedure;
   }
 
@@ -342,7 +343,7 @@ const Output = (() => {
   /* ── Correlation renderer — engine: result.{correlation_matrix:{v1:{v2:r}}, p_matrix, n_matrix} ── */
   function renderCorrelation(container, result) {
     const method = result.method || 'pearson';
-    const methodLabel = method === 'spearman' ? 'Spearman' : method === 'kendall' ? "Kendall's τ" : 'Pearson';
+    const methodLabel = method === 'point_biserial' ? 'Point-Biserial' : method === 'spearman' ? 'Spearman' : method === 'kendall' ? "Kendall's τ" : 'Pearson';
     container.appendChild(section(`${methodLabel} Correlations`, 'effect-size'));
 
     const vars = result.variables || [];
@@ -389,6 +390,25 @@ const Output = (() => {
       })
     ]);
     container.appendChild(pivotTable(headers, nRows, 'N'));
+
+    if(result.point_biserial){
+      const point=result.point_biserial;
+      const pText=point.p<0.001?'p < .001':'p = '+fmt(point.p,3);
+      container.appendChild(section('Point-Biserial Category Coding'));
+      container.appendChild(pivotTable(
+        ['Binary Variable','Code 0 Category','N (0)','Mean (0)','Code 1 Category','N (1)','Mean (1)','Numeric Variable'],
+        [[point.binary_variable,String(point.code_0_value),point.code_0_n,fmt(point.code_0_mean),
+          String(point.code_1_value),point.code_1_n,fmt(point.code_1_mean),point.numeric_variable]]
+      ));
+      container.appendChild(el('p',{class:'muted small'},
+        'Point-biserial r = '+fmt(point.coefficient,3)+'; N = '+point.n+'; '+pText+'. '+
+        (point.coefficient>0
+          ?'The category coded 1 tends to have higher numeric scores than the category coded 0.'
+          :point.coefficient<0
+            ?'The category coded 1 tends to have lower numeric scores than the category coded 0.'
+            :'The coefficient indicates no linear difference in numeric scores between the two coded categories.')
+      ));
+    }
   }
 
   /* ── One-Sample T-Test renderer — engine: result.{variable,test_value,n,mean,std,se,t,df,p_two_tailed,...} ── */
