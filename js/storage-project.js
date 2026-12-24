@@ -86,6 +86,15 @@ const DB = (() => {
           let request;
           try {
             transaction = db.transaction(store, mode);
+          } catch (error) {
+            const retryableError = new Error(error?.message || 'The database connection is unavailable.');
+            retryableError.name = error?.name || 'InvalidStateError';
+            retryableError.sociostatSafeToRetry = true;
+            retryableError.cause = error;
+            reject(retryableError);
+            return;
+          }
+          try {
             request = fn(transaction.objectStore(store));
           } catch (error) {
             reject(error);
@@ -119,7 +128,7 @@ const DB = (() => {
           );
         });
       } catch (error) {
-        if (attempt === 0 && isClosingConnectionError(error)) {
+        if (attempt === 0 && error?.sociostatSafeToRetry && isClosingConnectionError(error)) {
           invalidate(db);
           continue;
         }
