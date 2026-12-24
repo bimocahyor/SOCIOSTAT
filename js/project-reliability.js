@@ -389,6 +389,20 @@ const ProjectRecovery = (() => {
     const check = ProjectRecovery.validateProject(record.project);
     if (!check.valid) throw new Error(check.errors.join(' '));
     if (dirty) await saveProject({silent:true});
+    if (dirty) await saveProject({silent:true});
+    const previous = await DB.loadProject(projectId);
+    if (previous && ProjectRecovery.contentSignature(previous) !== ProjectRecovery.contentSignature(record.project)) {
+      try {
+        await ProjectRecovery.saveBackup({
+          id:uuid(),projectId,projectName:previous.name || record.project.name,
+          createdAt:new Date().toISOString(),contentHash:ProjectRecovery.contentSignature(previous),
+          source:'before-recovery',project:previous
+        });
+        await ProjectRecovery.pruneBackups(projectId,MAX_BACKUPS);
+      } catch (backupError) {
+        console.warn('[SOCIOSTAT] Could not preserve the saved version before recovery:',backupError);
+      }
+    }
     const project = ProjectRecovery.clone(record.project);
     project.updatedAt = new Date().toISOString();
     await DB.saveProject(project);
@@ -474,6 +488,7 @@ const ProjectRecovery = (() => {
     if (!backup || !backup.project) throw new Error('Backup version not found.');
     const check = ProjectRecovery.validateProject(backup.project);
     if (!check.valid) throw new Error(check.errors.join(' '));
+    if (dirty) await saveProject({silent:true});
     const current = await DB.loadProject(backup.projectId);
     if (current) {
       try {
@@ -680,10 +695,17 @@ const ProjectRecovery = (() => {
   Project.getStorageDiagnostics = storageDiagnostics;
   Project.requestPersistentStorage = requestPersistentStorage;
 
-  function newProject() {
+  async function newProject() {
     const id = I18N.getLang()==='id';
     const name = prompt(id ? 'Nama proyek:' : 'Project name:', id ? 'Proyek Baru' : 'New Project');
     if (!name || !name.trim()) return null;
+    if (AppState.get('currentProject') && dirty) {
+      try { await saveProject({silent:true}); }
+      catch (error) {
+        notify((id?'Proyek sebelumnya gagal disimpan. Proyek baru tidak dibuat: ':'The current project could not be saved. New project was not created: ')+error.message,'error');
+        return null;
+      }
+    }
     clearTimers();
     dirty=false;
     version += 1;
@@ -698,14 +720,17 @@ const ProjectRecovery = (() => {
     History.setEntries([]);
     status('saving');
     App.navigate('data');
-    DB.saveProject(project).then(()=>{
+    try {
+      await DB.saveProject(project);
       status('saved');
       notify(id ? 'Proyek baru dibuat dan disimpan di perangkat ini.' : 'New project created and saved on this device.','success');
-    }).catch(error=>{
+    } catch (error) {
       dirty=true;
+      version += 1;
       status('error');
+      schedule();
       notify((id?'Proyek belum tersimpan: ':'Project was not saved: ')+error.message,'error');
-    });
+    }
     App.updateTitleBar();
     return project;
   }
