@@ -323,6 +323,10 @@ const ResearchGuide = (() => {
         ],form.manual.binaryCoding||'');
         addManualKind(part,'predictorKind',t('Measurement level of X','Tingkat pengukuran X'),form.manual.predictorKind||form.predictorKind,true);
         addInput(part,'manual.predictorCount',t('Number of predictors','Jumlah prediktor'),form.manual.predictorCount||1,{type:'number',min:1});
+        if(['categorical','ordinal'].includes(form.manual.predictorKind||form.predictorKind))addSelect(part,'manual.groupCount',t('Number of categories in the predictor','Jumlah kategori pada prediktor'),[
+          {value:'two',en:'Two categories',id:'Dua kategori'},
+          {value:'threeplus',en:'Three or more categories',id:'Tiga kategori atau lebih'}
+        ],form.manual.groupCount||'');
       }
       addSelect(part,'effectAim',t('What is the aim of the model?','Apa tujuan model?'),[
         {value:'association',en:'Estimate an adjusted association',id:'Mengestimasi hubungan terkontrol'},

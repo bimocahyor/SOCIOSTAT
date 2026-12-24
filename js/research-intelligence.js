@@ -211,8 +211,8 @@ const ResearchIntelligence = (() => {
         const syntheticName=name||role;
         return {name:syntheticName,label:syntheticName,kind:manualKind,
           type:manualKind==='binary'?'numeric':manualKind,
-          valid:null,missing:null,distinctCount:role==='grouping variable'
-            ?(value.groupCount==='two'?2:value.groupCount==='threeplus'?3:null):null,
+          valid:null,missing:null,distinctCount:['grouping variable','predictors'].includes(role)
+            ?((manual.groupCount||value.groupCount)==='two'?2:(manual.groupCount||value.groupCount)==='threeplus'?3:null):null,
           numericValid:null,numericText:0,invalidNumeric:0,constant:false,levels:[]};
       }
       const selected=getVariable(profile,name);

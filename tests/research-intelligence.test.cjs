@@ -229,6 +229,9 @@ const manualLogistic=intelligence.assess({goal:'effect',effectAim:'association',
   manual:{outcomeKind:'binary',binaryCoding:'zero_one',predictorKind:'numeric',predictorCount:2}},null);
 assert.equal(manualLogistic.primary&&manualLogistic.primary.id,'logistic_regression');
 
+const manualCategoricalPredictor=intelligence.assess({goal:'effect',effectAim:'association',manual:{outcomeKind:'numeric',predictorKind:'categorical',predictorCount:1,groupCount:'threeplus'}},null);
+assert.equal(manualCategoricalPredictor.primary&&manualCategoricalPredictor.primary.id,'anova_oneway',
+  'manual design mode should distinguish numeric outcomes with categorical multi-group predictors');
 const manualReliability=intelligence.assess({goal:'reliability',manual:{itemCount:4}},null);
 assert.equal(manualReliability.primary&&manualReliability.primary.id,'reliability');
 
