@@ -258,7 +258,7 @@ const App = (() => {
     const sidebar = el('nav', { class: 'sidebar', id: 'sidebar' });
     NAV_SECTIONS.forEach((sec, si) => {
       const gatedGroup = si === 1 || si === 2;
-      if (si > 0) sidebar.appendChild(el('div', { class: 'sidebar-divider' + (gatedGroup ? ' requires-dataset' : '') }));
+      if (si > 0) sidebar.appendChild(el('div', { class: 'sidebar-divider requires-dataset' }));
       sidebar.appendChild(el('div', { class: 'sidebar-section-label' + (gatedGroup ? ' requires-dataset' : '') }, sec.label));
       sec.items.forEach(item => {
         const needsData = DATA_REQUIRED_MODULES.has(item.id);

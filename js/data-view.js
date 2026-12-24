@@ -88,7 +88,6 @@ const DataView = (() => {
       _dataset.updatedAt=new Date().toISOString();
       Project.markDirty(); render(_dataset);
     }
-    _notifyAppDataChange();
   }
 
   function redo() {
@@ -131,7 +130,6 @@ const DataView = (() => {
       _dataset.updatedAt=new Date().toISOString();
       Project.markDirty(); render(_dataset);
     }
-    _notifyAppDataChange();
   }
 
   /* ── Clipboard ───────────────────────────────────────────── */
@@ -692,7 +690,7 @@ const DataView = (() => {
       if (e.key==='z'||e.key==='Z') { e.preventDefault(); undo(); return; }
       if (e.key==='y'||e.key==='Y') { e.preventDefault(); redo(); return; }
       if (e.key==='c'||e.key==='C') { e.preventDefault(); copySelected(); return; }
-      if (e.key==='v'||e.key==='V') { return; } // Let the browser emit paste; the document capture handler applies the grid paste.
+      if (e.key==='v'||e.key==='V') { e.preventDefault(); return; }
     }
 
     // Handle keyboard when a placeholder row is selected
