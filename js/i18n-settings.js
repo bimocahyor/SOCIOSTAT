@@ -225,8 +225,10 @@ const I18N = (() => {
   function setLang(lang) {
     _lang = lang;
     localStorage.setItem('sociostat_lang', lang);
+    if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = lang;
   }
 
+  if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = _lang;
   function getLang() { return _lang; }
 
   return { t, setLang, getLang, DICT };
@@ -235,4 +237,3 @@ const I18N = (() => {
 /* ══════════════════════════════════════════════════════════════════
    SECTION 18B: VarPicker — Universal Variable Selection Component
    ══════════════════════════════════════════════════════════════════ */
-

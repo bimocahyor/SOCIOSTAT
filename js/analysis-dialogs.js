@@ -376,7 +376,7 @@ const AnalysisDialogs = (() => {
   }
 
   // ── Correlation ────────────────────────────────────────────────
-  function openCorrelation() {
+  function openCorrelation(defaultMethod) {
     const ds=getDataset(); if(!ds){notify('No dataset loaded','error');return;}
     const sel=[];
     const methodSel=el('select',{class:'form-control'},
@@ -384,6 +384,7 @@ const AnalysisDialogs = (() => {
       el('option',{value:'spearman'},'Spearman'),
       el('option',{value:'kendall'},'Kendall\'s tau')
     );
+    if (defaultMethod) methodSel.value = defaultMethod;
     const body=el('div',{class:'analysis-form'},
       el('div',{class:'form-section'},el('label',{},'Variables:'),varListWithToolbar(ds,sel,true,()=>{},null,'correlation')),
       el('div',{class:'form-row'},el('label',{},'Method: '),methodSel)
