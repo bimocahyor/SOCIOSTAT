@@ -309,7 +309,7 @@ const FormulaCalculator = (() => {
     svg.appendChild(svgElement('text',{x:W/2,y:H-6,'text-anchor':'middle',fill:'#687891','font-size':11},model.axis==='rank'?chartText('Rank X','Peringkat X'):'X'));
     const title=id==='linear-regression'?chartText('Scatter plot and fitted regression line','Diagram pencar dan garis regresi'):id==='spearman'?chartText('Ranked scatter plot for Spearman correlation','Diagram pencar peringkat untuk korelasi Spearman'):chartText('Scatter plot for Pearson correlation','Diagram pencar untuk korelasi Pearson');
     const note=id==='linear-regression'?chartText('The line represents the fitted simple linear regression model.','Garis menunjukkan model regresi linear sederhana yang diestimasi.'):id==='spearman'?chartText('Both axes show ranks; the points display the monotonic association pattern.','Kedua sumbu menunjukkan peringkat; titik memperlihatkan pola hubungan monotonik.'):chartText('The line is a visual linear trend; correlation does not establish causation.','Garis merupakan tren linear visual; korelasi tidak membuktikan sebab-akibat.');
-    return el('section',{class:'formula-chart-card'},el('div',{class:'formula-chart-heading'},el('h3',{},title),el('span',{class:'formula-chart-stat'},xs.length+' '+chartText('pairs','pasangan')),svg,el('p',{class:'formula-chart-note'},note));
+    return el('section',{class:'formula-chart-card'},el('div',{class:'formula-chart-heading'},el('h3',{},title),el('span',{class:'formula-chart-stat'},xs.length+' '+chartText('pairs','pasangan'))),svg,el('p',{class:'formula-chart-note'},note));
   }
 
   function renderChart(model,id) { return !model?null:model.kind==='density'?renderDistributionChart(model):model.kind==='scatter'?renderScatterChart(model,id):null; }
