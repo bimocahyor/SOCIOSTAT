@@ -552,7 +552,7 @@ const ResearchGuide = (() => {
 
   function detectOutcome(statementText){
     const value=String(statementText||'').toLowerCase();
-    const marker=value.search(/(?:variabel\s*y|outcome|dependent variable|variabel dependen|y\s*[:=])/);
+    const marker=value.search(/(?:variabel\s*y|outcome|dependent variable|variabel dependen|y\s*[:=]|\by\b)/);
     const section=marker>=0?value.slice(marker):'';
     if(!section)return null;
     if(/\b(biner|binary|ya\s*\/?\s*tidak|iya\s*\/?\s*tidak|0\s*\/\s*1|lulus\s*\/?\s*gagal)\b/.test(section))return 'binary';
