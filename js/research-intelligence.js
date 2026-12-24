@@ -584,7 +584,8 @@ const ResearchIntelligence = (() => {
           );
           complete([y.name,group.name],[y.name]);
         } else if((y.kind==='categorical'||y.kind==='binary')&&predictors.length===1&&
-          ['categorical','ordinal','binary'].includes(predictors[0].kind)){
+          ['categorical','ordinal','binary'].includes(predictors[0].kind)&&
+          !(y.kind==='binary'&&predictors[0].type==='numeric'&&predictors[0].kind==='binary')){
           const group=predictors[0];
           primary=make('crosstabs','Crosstabs + Chi-Square','Tabulasi Silang + Chi-Square',
             'Examines the association between a categorical outcome and a categorical predictor.',
