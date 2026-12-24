@@ -535,18 +535,63 @@ const ResearchIntelligence = (() => {
             'Model mengestimasi asosiasi/prediksi bersyarat. Penafsiran kausal memerlukan rancangan penelitian yang dapat dipertanggungjawabkan, urutan waktu, strategi pengendalian perancu, dan asumsi substantif.',
             'openLinearRegression',{outcome:y.name,predictors:predictors.map(variable=>variable.name)});
           complete([y.name,...predictors.map(variable=>variable.name)],[y.name,...predictors.map(variable=>variable.name)]);
-        } else if(y.kind==='numeric'&&predictors.length===1&&predictors[0].kind==='categorical'&&predictors[0].distinctCount===2){
-          if(value.effectAim==='causal') addCaution(
-            'A two-group comparison cannot by itself establish a causal effect. Consider design, timing, and confounding.',
-            'Perbandingan dua kelompok saja tidak dapat membuktikan pengaruh kausal. Pertimbangkan rancangan, urutan waktu, dan perancu.'
+        } else if((y.kind==='numeric'||y.kind==='ordinal')&&predictors.length===1&&
+          ['categorical','ordinal','binary'].includes(predictors[0].kind)&&predictors[0].distinctCount>=2){
+          const group=predictors[0];
+          const useTwo=group.distinctCount===2;
+          const rankPreferred=y.kind==='ordinal'||value.distribution==='ordinal_or_skewed';
+          const rankMethod=useTwo
+            ?make('mannwhitney','Mann–Whitney U','Mann–Whitney U',
+              'Compares rank distributions of the outcome across two independent categories.',
+              'Membandingkan distribusi peringkat hasil pada dua kategori independen.',
+              'This is a rank/distribution comparison, not automatically a test of medians. It does not adjust for other covariates.',
+              'Ini merupakan perbandingan peringkat/distribusi, bukan otomatis uji median. Uji ini tidak mengendalikan kovariat lain.',
+              'openNonparametric',{test:'mann_whitney',variable:y.name,grouping_variable:group.name})
+            :make('kruskalwallis','Kruskal–Wallis H','Kruskal–Wallis H',
+              'Compares rank distributions across three or more independent categories.',
+              'Membandingkan distribusi peringkat pada tiga atau lebih kategori independen.',
+              'A significant omnibus result needs a separate post-hoc step. This does not adjust for other covariates.',
+              'Hasil omnibus yang signifikan membutuhkan uji lanjut terpisah. Uji ini tidak mengendalikan kovariat lain.',
+              'openNonparametric',{test:'kruskal_wallis',variable:y.name,grouping_variable:group.name});
+          const meanMethod=useTwo
+            ?make('independent_t','Independent-Samples T-Test','Uji t Dua Sampel Independen',
+              'Compares the mean outcome across two independent categories.',
+              'Membandingkan rata-rata hasil pada dua kategori independen.',
+              'Review distribution and variance assumptions. This is an unadjusted two-group comparison, not a multivariable model.',
+              'Tinjau distribusi dan asumsi varians. Ini merupakan perbandingan dua kelompok tanpa pengendalian kovariat, bukan model multivariabel.',
+              'openIndepT',{outcome:y.name,group:group.name,group1:group.levels[0]?.value,group2:group.levels[1]?.value})
+            :make('anova_oneway','One-Way ANOVA','ANOVA Satu Arah',
+              'Compares the mean outcome across three or more independent categories.',
+              'Membandingkan rata-rata hasil pada tiga atau lebih kategori independen.',
+              'Review residual and variance assumptions. A significant omnibus result needs suitable post-hoc comparisons.',
+              'Tinjau residual dan asumsi varians. Hasil omnibus yang signifikan membutuhkan uji lanjut yang sesuai.',
+              'openOneWayANOVA',{outcome:y.name,group:group.name});
+          if(rankPreferred){
+            primary=rankMethod;
+            if(y.kind!=='ordinal') alternatives=[meanMethod];
+          }else{
+            primary=meanMethod;
+            alternatives=[rankMethod];
+          }
+          addCaution(
+            'Only one categorical predictor is being compared here. This procedure does not adjust for additional confounders; use a supported multivariable design if adjustment is required.',
+            'Di sini hanya satu prediktor kategorik yang dibandingkan. Prosedur ini tidak mengendalikan perancu tambahan; gunakan rancangan multivariabel yang tersedia jika pengendalian diperlukan.'
           );
-          primary=make('independent_t','Independent-Samples T-Test','Uji t Dua Sampel Independen',
-            'The selected predictor is a two-category group and Y is numeric, so the available procedure compares group means.',
-            'Prediktor terpilih berupa dua kategori kelompok dan Y numerik, sehingga prosedur yang tersedia membandingkan rata-rata kelompok.',
-            'This comparison does not adjust for additional covariates. It is not a substitute for a multivariable model when confounder adjustment is required.',
-            'Perbandingan ini tidak mengendalikan kovariat tambahan. Ini bukan pengganti model multivariabel apabila pengendalian perancu diperlukan.',
-            'openIndepT',{outcome:y.name,group:predictors[0].name});
-          complete([y.name,predictors[0].name],[y.name]);
+          if(value.effectAim==='causal')addCaution(
+            'A group comparison alone does not establish a causal effect. Consider assignment, timing, selection, and confounding.',
+            'Perbandingan kelompok saja tidak membuktikan pengaruh kausal. Pertimbangkan penetapan kelompok, urutan waktu, seleksi, dan perancu.'
+          );
+          complete([y.name,group.name],[y.name]);
+        } else if((y.kind==='categorical'||y.kind==='binary')&&predictors.length===1&&
+          ['categorical','ordinal','binary'].includes(predictors[0].kind)){
+          const group=predictors[0];
+          primary=make('crosstabs','Crosstabs + Chi-Square','Tabulasi Silang + Chi-Square',
+            'Examines the association between a categorical outcome and a categorical predictor.',
+            'Memeriksa asosiasi antara hasil kategorik dan prediktor kategorik.',
+            'This is an unadjusted association test, not a multivariable model. Check expected cell frequencies and independent observations.',
+            'Ini merupakan uji asosiasi tanpa pengendalian kovariat, bukan model multivariabel. Periksa frekuensi harapan sel dan independensi observasi.',
+            'openCrosstabs',{row_variable:y.name,column_variable:group.name});
+          complete([y.name,group.name],[]);
         } else if(y.kind==='binary'){
           const binaryOk=datasetAvailable
             ? y.numericValid===y.valid && y.distinctCount===2
@@ -591,16 +636,16 @@ const ResearchIntelligence = (() => {
     if(value.goal==='reliability'){
       const items=requireMultiple(value.variables.items,'scale items',2);
       if(items.length>=2){
-        if(items.some(item=>item.type!=='numeric')) addIssue('Reliability items must be numeric-coded scores.','Butir reliabilitas harus berupa skor yang dikodekan secara numerik.');
+        if(items.some(item=>item.type!=='numeric'||item.kind==='categorical'||item.kind==='binary')) addIssue('Reliability items must be numeric scale or ordinal scores, not nominal category codes.','Butir reliabilitas harus berupa skor skala numerik atau ordinal, bukan kode kategori nominal.');
         const ordinalItems=items.filter(item=>item.kind==='ordinal');
         if(ordinalItems.length) addCaution('Ordinal/Likert items are treated as numeric scores by the current alpha procedure. An ordinal reliability method is not implemented.','Butir ordinal/Likert diperlakukan sebagai skor numerik oleh prosedur alpha saat ini. Metode reliabilitas ordinal belum tersedia.');
-        if(items.every(item=>item.type==='numeric')) primary=make('reliability','Reliability Analysis (Cronbach’s Alpha)','Uji Reliabilitas (Cronbach Alpha)',
+        if(items.every(item=>item.type==='numeric'&&item.kind!=='categorical'&&item.kind!=='binary')) primary=make('reliability','Reliability Analysis (Cronbach’s Alpha)','Uji Reliabilitas (Cronbach Alpha)',
           'Estimates internal consistency across selected numeric scale items.',
           'Mengestimasi konsistensi internal antarbutir skala numerik yang dipilih.',
           'Reverse-code negatively keyed items first. Alpha does not prove validity, unidimensionality, or test–retest reliability.',
           'Balik skor butir negatif terlebih dahulu. Alpha tidak membuktikan validitas, unidimensionalitas, atau reliabilitas test–retest.',
           'openReliability',{items:items.map(variable=>variable.name)});
-        if(items.every(item=>item.type==='numeric')) complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
+        if(items.every(item=>item.type==='numeric'&&item.kind!=='categorical'&&item.kind!=='binary')) complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
       }
     }
 
@@ -612,16 +657,16 @@ const ResearchIntelligence = (() => {
           'The built-in factor procedure will flag very small samples when N < number of variables + 3. This is only a minimal implementation check, not a full sample-adequacy rule.',
           'Prosedur faktor bawaan menandai sampel yang sangat kecil ketika N < jumlah variabel + 3. Ini hanya pemeriksaan minimum implementasi, bukan aturan lengkap kecukupan sampel.'
         );
-        if(items.some(item=>item.type!=='numeric')) addIssue('Factor-analysis indicators must be numeric-coded.','Indikator analisis faktor harus dikodekan secara numerik.');
+        if(items.some(item=>item.type!=='numeric'||item.kind==='categorical'||item.kind==='binary')) addIssue('Factor indicators must be numeric scale or ordinal scores, not nominal category codes.','Indikator faktor harus berupa skor skala numerik atau ordinal, bukan kode kategori nominal.');
         const ordinalItems=items.filter(item=>item.kind==='ordinal');
         if(ordinalItems.length) addCaution('The current factor procedure uses numeric correlations. Ordinal/polychoric factor analysis is not implemented; interpret Likert-coded indicators with care.','Prosedur faktor saat ini menggunakan korelasi numerik. Analisis faktor ordinal/polychoric belum tersedia; tafsirkan indikator Likert dengan hati-hati.');
-        if(items.every(item=>item.type==='numeric')) primary=make('factor_analysis','Exploratory Factor Analysis','Analisis Faktor Eksploratori',
+        if(items.every(item=>item.type==='numeric'&&item.kind!=='categorical'&&item.kind!=='binary')) primary=make('factor_analysis','Exploratory Factor Analysis','Analisis Faktor Eksploratori',
           'Explores whether correlations among several measured items can be represented by fewer latent dimensions.',
           'Mengeksplorasi apakah korelasi antarbutir dapat diringkas menjadi sejumlah dimensi laten.',
           'Inspect KMO, Bartlett, communalities, factor retention, loading patterns, and theoretical meaning. PCA and common-factor analysis answer different questions.',
           'Periksa KMO, Bartlett, komunalitas, jumlah faktor, pola loading, dan makna teoretis. PCA dan common-factor analysis menjawab pertanyaan yang berbeda.',
           'openFactorAnalysis',{variables:items.map(variable=>variable.name),extraction:'paf'});
-        if(items.every(item=>item.type==='numeric')) complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
+        if(items.every(item=>item.type==='numeric'&&item.kind!=='categorical'&&item.kind!=='binary')) complete(items.map(variable=>variable.name),items.map(variable=>variable.name));
       }
     }
 

@@ -344,9 +344,9 @@ const ResearchGuide = (() => {
             :t('Select numeric features that describe the cases you want to group.','Pilih fitur numerik yang menggambarkan kasus yang ingin dikelompokkan.'));
       const min=form.goal==='reliability'?2:form.goal==='factor'?3:2;
       if(profile.available)addVariablePicker(part,'items',t('Variables','Variabel'),profile,
-        variable=>variable.kind==='numeric',form.variables.items,min);
+        variable=>form.goal==='cluster'?variable.kind==='numeric':(variable.kind==='numeric'||variable.kind==='ordinal'),form.variables.items,min);
       else{
-        addInput(part,'manual.'+(form.goal==='reliability'?'itemCount':'variableCount'),t('Number of numeric variables','Jumlah variabel numerik'),form.manual.variableCount||min,{type:'number',min});
+        addInput(part,'manual.'+(form.goal==='reliability'?'itemCount':'variableCount'),t('Number of numeric variables','Jumlah variabel numerik'),(form.goal==='reliability'?form.manual.itemCount:form.manual.variableCount)||min,{type:'number',min});
         if(form.goal==='factor'||form.goal==='cluster')addInput(part,'manual.sampleSize',t('Approximate sample size','Perkiraan ukuran sampel'),form.manual.sampleSize||'',{type:'number',min:1});
       }
       if(form.goal==='cluster')addInput(part,'manual.clusterCount',t('Number of clusters (k)','Jumlah klaster (k)'),form.manual.clusterCount||3,{type:'number',min:2});
