@@ -21,6 +21,13 @@ const DataView = (() => {
     document.addEventListener('paste', _onDocumentPaste, true);
   }
 
+  function _notifyAppDataChange() {
+    if (typeof App !== 'undefined') {
+      if (typeof App.updateNavigation === 'function') App.updateNavigation();
+      if (typeof App.updateStatusBar === 'function') App.updateStatusBar();
+    }
+  }
+
   function _onDocumentPaste(e) {
     if (!_dataset || (!_selCell && !_selPlaceholder)) return;
     if (_editCell) return;
@@ -163,14 +170,14 @@ const DataView = (() => {
     const numPasteRows = grid.length;
     const numPasteCols = Math.max(...grid.map(r => r.length));
     const visVars = _dataset.variables.filter(x => x.visibility !== false);
-    const endVarIdx = startVarIdx + numPasteCols - 1;
+    const requiredVisibleVarCount = startVarIdx + numPasteCols;
     const snapCases = _dataset.cases.map(r => ({...r}));
     const snapVarCount = _dataset.variables.length;
     const snapVars = _dataset.variables.map(v => ({...v}));
-    const neededVars = endVarIdx + 1;
     const addedVarNames = [];
-    if (neededVars > visVars.length) {
-      const colsToAdd = neededVars - visVars.length;
+    // Spreadsheet-style paste: missing columns are created automatically.
+    if (requiredVisibleVarCount > visVars.length) {
+      const colsToAdd = requiredVisibleVarCount - visVars.length;
       for (let c = 0; c < colsToAdd; c++) {
         let n = _dataset.variables.length + 1;
         let name = 'var' + String(n).padStart(3, '0');
@@ -243,8 +250,13 @@ const DataView = (() => {
       before: { cases: snapCases, vars: snapVars, varCount: snapVarCount },
       after:  { cases: snapCasesAfter, vars: snapVarsAfter } });
     _dataset.updatedAt = new Date().toISOString();
+    const firstPastedVariable = visVarsNow[startVarIdx];
+    _selCell = firstPastedVariable ? { rowIdx: startRow, varName: firstPastedVariable.name, varIdx: startVarIdx } : null;
+    _selPlaceholder = null;
+    _lastPhTd = null;
     Project.markDirty();
     render(_dataset);
+    _notifyAppDataChange();
     const newCaseCount = _dataset.cases.length;
     const casesCreated = newCaseCount - snapCases.length;
     let msg = 'Pasted ' + numPasteRows + ' row' + (numPasteRows!==1?'s':'') + ' \u00D7 ' + numPasteCols + ' col' + (numPasteCols!==1?'s':'') + ' \u2014 ' + newCaseCount + ' case' + (newCaseCount!==1?'s':'') + ' total';
@@ -287,6 +299,7 @@ const DataView = (() => {
     dataset.updatedAt=new Date().toISOString();
     _selCell=null;
     Project.markDirty(); render(dataset);
+    _notifyAppDataChange();
   }
 
   function createBlankDataset() {
@@ -307,6 +320,7 @@ const DataView = (() => {
     // cases starts empty — placeholder rows handle visual display
     AppState.set('activeDataset',ds);
     Project.markDirty(); render(ds);
+    _notifyAppDataChange();
   }
 
   /* ── Delete Variable from Data View ─────────────────────────── */
@@ -322,6 +336,7 @@ const DataView = (() => {
     dataset.updatedAt=new Date().toISOString();
     _selCell=null;
     Project.markDirty(); render(dataset);
+    _notifyAppDataChange();
     notify(`Variable "${varName}" deleted. Ctrl+Z to undo.`,'success');
     // Keep Variable View in sync
     if (window._sociostatRenderDataModule) window._sociostatRenderDataModule();
@@ -570,7 +585,7 @@ const DataView = (() => {
         if (disp==null) { td.appendChild(el('span',{class:'missing-val'},'.')); }
         else { td.textContent=disp; }
         td.addEventListener('click',()=>{
-          if (_editCell) { commitEdit(); return; }
+          if (_editCell && commitEdit() === false) return;
           _applySelection({rowIdx:absIdx,varName:v.name,varIdx:vi});
           if (_scrollEl) _scrollEl.focus({preventScroll:true});
         });
@@ -636,7 +651,7 @@ const DataView = (() => {
   }
 
   /* ── Materialize placeholder rows up to absIdx ───────────── */
-  function _materializePlaceholderRows(dataset,targetAbsIdx,varName,varIdx,startTd) {
+  function _materializePlaceholderRows(dataset,targetAbsIdx,varName,varIdx,startTd,initChar=null) {
     const currentLen=dataset.cases.length;
     if (targetAbsIdx<currentLen) return; // already a real row
     // Create all needed rows from currentLen to targetAbsIdx
@@ -659,7 +674,7 @@ const DataView = (() => {
       const td=_tdMap?.get(i+':'+varIdx);
       if (td) {
         _applySelection({rowIdx:targetAbsIdx,varName,varIdx});
-        startEdit(td,dataset,targetAbsIdx,varName,dataset.cases[targetAbsIdx][varName]);
+        startEdit(td,dataset,targetAbsIdx,varName,dataset.cases[targetAbsIdx][varName],initChar);
       }
     },30);
   }
@@ -688,10 +703,10 @@ const DataView = (() => {
         return;
       }
       if (e.key.length===1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Cancel native insertion before focus moves to the editor, so the key is not inserted twice.
         e.preventDefault();
         _clearPlaceholderSel();
-        _materializePlaceholderRows(dataset,absIdx,varName,varIdx,null);
-        // initChar will be typed after render
+        _materializePlaceholderRows(dataset,absIdx,varName,varIdx,null,e.key);
         return;
       }
       return;
@@ -740,6 +755,8 @@ const DataView = (() => {
       const pageStart=_page*PAGE;
       const td=_tdMap?.get((rowIdx-pageStart)+':'+varIdx);
       if(td && visVars[varIdx]) {
+        // Cancel the original key event before focusing the new input to prevent duplicate characters.
+        e.preventDefault();
         startEdit(td,dataset,rowIdx,visVars[varIdx].name,dataset.cases[rowIdx][visVars[varIdx].name],e.key);
       }
     }
@@ -847,6 +864,7 @@ const DataView = (() => {
       dataset.cases[rowIdx][varName]=val;
       dataset.updatedAt=new Date().toISOString();
       Project.markDirty();
+      _notifyAppDataChange();
     }
 
     // Update cell display in-place
