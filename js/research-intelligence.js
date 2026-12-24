@@ -67,7 +67,7 @@ const ResearchIntelligence = (() => {
     const definitions = dataset.variables.filter(variable => variable && variable.visibility !== false);
     const variables = definitions.map(variable => {
       let valid = 0, missing = 0, numericValid = 0, numericText = 0, invalidNumeric = 0;
-      const distinct = new Set(), levels = new Map(), numericValues = [];
+      const distinct = new Set(), distinctNumeric = new Set(), distinctInvalidNumeric = new Set(), levels = new Map(), numericValues = [];
       dataset.cases.forEach(row => {
         const raw = row && own(row, variable.name) ? row[variable.name] : undefined;
         const missingByRules = typeof DataQuality !== 'undefined' && DataQuality.isMissingValue
@@ -82,9 +82,10 @@ const ResearchIntelligence = (() => {
         else levels.set(levelKey,{count:1,value:raw});
         if (String(variable.type||'').toLowerCase()==='numeric') {
           const parsed = parseNumeric(raw);
-          if (parsed === null) invalidNumeric++;
+          if (parsed === null) { invalidNumeric++; distinctInvalidNumeric.add(keyOf(raw)); }
           else {
             numericValid++;
+            distinctNumeric.add(parsed);
             numericValues.push(parsed);
             if (typeof raw === 'string') numericText++;
           }
@@ -95,15 +96,17 @@ const ResearchIntelligence = (() => {
         label:String(variable.label || variable.name || ''),
         type:String(variable.type || 'unknown'),
         measurementLevel:String(variable.measurementLevel || variable.measurement_level || ''),
-        kind:(String(variable.type||'').toLowerCase()==='numeric' && classifyVariable(variable)==='categorical' && valid>0 && numericValid===valid && distinct.size===2)
+        kind:(String(variable.type||'').toLowerCase()==='numeric' && String(variable.measurementLevel||variable.measurement_level||'').toLowerCase()==='nominal' && valid>0 && numericValid===valid && distinctNumeric.size===2)
           ?'binary':classifyVariable(variable),
         total:dataset.cases.length,
-        valid, missing, distinctCount:distinct.size,
+        valid, missing, distinctCount:String(variable.type||'').toLowerCase()==='numeric'
+          ?distinctNumeric.size+distinctInvalidNumeric.size:distinct.size,
         numericValid, numericText, invalidNumeric,
         levels:[...levels.entries()].map(([key,item])=>({key,count:item.count,value:item.value})),
         numericMin:numericValues.length ? numericValues.reduce((min,value)=>Math.min(min,value),Infinity) : null,
         numericMax:numericValues.length ? numericValues.reduce((max,value)=>Math.max(max,value),-Infinity) : null,
-        constant:valid>0 && distinct.size===1
+        constant:valid>0 && (String(variable.type||'').toLowerCase()==='numeric'
+          ?distinctNumeric.size+distinctInvalidNumeric.size:distinct.size)===1
       };
       return result;
     });
@@ -543,7 +546,7 @@ const ResearchIntelligence = (() => {
             'Perbandingan ini tidak mengendalikan kovariat tambahan. Ini bukan pengganti model multivariabel apabila pengendalian perancu diperlukan.',
             'openIndepT',{outcome:y.name,group:predictors[0].name});
           complete([y.name,predictors[0].name],[y.name]);
-        } else if(y.kind==='binary' || (y.type==='numeric'&&y.distinctCount===2)){
+        } else if(y.kind==='binary'){
           const binaryOk=datasetAvailable
             ? y.numericValid===y.valid && y.distinctCount===2
             : value.manual.outcomeKind==='binary' || value.outcomeKind==='binary';
