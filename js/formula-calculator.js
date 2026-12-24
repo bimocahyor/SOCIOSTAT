@@ -57,34 +57,356 @@ const FormulaCalculator = (() => {
   function metric(label,value){return{label,value};}
   function result(headline,metrics,interpretation,steps,notes){return{headline,metrics,interpretation,steps,notes:notes||[]};}
   function calculate(id,input){const d=CATALOG.find(x=>x.id===id);if(!d)throw Error('Kalkulator tidak ditemukan.');return d.calculate(input||{});}
+  const EN_META = {
+    descriptive:{category:'Descriptive',name:'Descriptive Statistics',description:'Summarize numeric data: mean, median, mode, range, variance, and standard deviation.'},
+    percentage:{category:'Descriptive',name:'Percentage and Proportion',description:'Calculate the proportion of a subgroup relative to the total.'},
+    'coefficient-variation':{category:'Descriptive',name:'Coefficient of Variation',description:'Compare relative dispersion against the mean; generally meaningful for ratio-scale data with a positive mean.'},
+    slovin:{category:'Sampling',name:'Slovin Sample Size',description:'Estimate a sample size from population size and a selected error tolerance.'},
+    cochran:{category:'Sampling',name:'Cochran Sample Size',description:'Estimate a sample size for a population proportion, with finite-population correction.'},
+    'krejcie-morgan':{category:'Sampling',name:'Krejcie–Morgan Sample Size',description:'Estimate a sample size using population size, chi-square, population proportion, and precision.'},
+    pearson:{category:'Relationships',name:'Pearson Correlation',description:'Measure the strength and direction of a linear relationship between two paired numeric variables.'},
+    spearman:{category:'Relationships',name:'Spearman Correlation',description:'Measure a monotonic relationship using ranks; tied values receive average ranks.'},
+    'chi-square':{category:'Relationships',name:'Chi-Square and Cramer’s V',description:'Test association between categorical variables using a contingency table and measure its strength.'},
+    'one-sample-t':{category:'Hypothesis Testing',name:'One-Sample t-Test',description:'Calculate the t statistic for comparing a sample mean with a reference value.'},
+    'linear-regression':{category:'Regression',name:'Simple Linear Regression',description:'Estimate the intercept, slope, and R-squared from paired X and Y observations.'},
+    'cronbach-alpha':{category:'Measurement',name:'Cronbach’s Alpha Reliability',description:'Calculate internal consistency from a respondent-by-item matrix.'},
+    'z-score':{category:'Hypothesis Testing',name:'Z-Score',description:'Express an observation as the number of standard deviations from the mean.'},
+    'likert-index':{category:'Measurement',name:'Questionnaire Score Index',description:'Calculate the actual score as a percentage of the maximum ideal score.'}
+  };
+  const EN_FIELDS = {
+    values:['Numeric data','Separate numbers with commas, semicolons, spaces, or new lines.'],
+    part:['Part count (f)','Frequency or count in the category being measured.'],
+    total:['Total count (N)','Total number of cases; must be greater than zero.'],
+    mean:['Mean (x̄)',''], sd:['Sample standard deviation (s)',''],
+    population:['Population size (N)',''], error:['Margin of error (e)','Enter a decimal, for example 0.05 for 5%.'],
+    z:['Z value for confidence level','1.645 for 90%; 1.96 for 95%; 2.576 for 99%.'],
+    p:['Assumed proportion (p)','Use 0.5 when the proportion is unknown; this gives a conservative sample size.'],
+    chi:['Chi-square value (X²)','3.841 is commonly used for 95% confidence with df = 1.'],
+    precision:['Precision (d)','Enter a decimal, for example 0.05 for 5%.'],
+    x:['X variable data',''], y:['Y variable data',''],
+    table:['Observed frequency table','One row per category of the first variable. Enter observed frequencies, not percentages.'],
+    mu:['Reference mean (μ₀)',''], n:['Sample size (n)',''],
+    matrix:['Item response matrix','Each row is one respondent and each column is one item. Reverse-code negatively worded items first.'],
+    actual:['Actual total score',''], ideal:['Maximum ideal score','']
+  };
+  const EN_METRICS = {
+    'Jumlah observasi (n)':'Number of observations (n)','Mean':'Mean','Median':'Median','Modus':'Mode',
+    'Minimum':'Minimum','Maksimum':'Maximum','Rentang':'Range','Varians sampel (s²)':'Sample variance (s²)',
+    'Standar deviasi sampel (s)':'Sample standard deviation (s)','Proporsi':'Proportion','Persentase':'Percentage',
+    'Sisa kasus':'Remaining cases','Koefisien variasi':'Coefficient of variation','Ukuran sebelum pembulatan':'Unrounded sample size',
+    'Ukuran sampel minimum':'Minimum sample size','Populasi':'Population','Margin of error':'Margin of error',
+    'Sampel awal (n₀)':'Initial sample size (n₀)','Setelah koreksi populasi terbatas':'After finite-population correction',
+    'Hasil sebelum pembulatan':'Unrounded result','Koefisien korelasi Pearson (r)':'Pearson correlation coefficient (r)',
+    'Jumlah pasangan':'Number of pairs','r²':'r-squared','Koefisien Spearman (ρ)':'Spearman correlation coefficient (ρ)',
+    'Chi-Square (χ²)':'Chi-square (χ²)','Derajat bebas':'Degrees of freedom','Total kasus (n)':'Total cases (n)',
+    'Cramer’s V':'Cramer’s V','Sel expected < 5':'Cells with expected count < 5','Statistik t':'t statistic',
+    'Standard error':'Standard error','Selisih mean':'Mean difference','Intersep (a)':'Intercept (a)',
+    'Koefisien X (b)':'X coefficient (b)','R²':'R-squared','Cronbach’s Alpha (α)':'Cronbach’s alpha (α)',
+    'Jumlah item (k)':'Number of items (k)','Jumlah responden':'Number of respondents',
+    'Varians skor total':'Total-score variance','Skor Z':'Z-score','Jarak dari mean':'Distance from mean',
+    'Indeks skor':'Score index','Skor aktual':'Actual score','Skor ideal maksimum':'Maximum ideal score'
+  };
+  const EN_COPY = {
+    descriptive:{headline:'Descriptive summary calculated.',interpretation:'The mean uses all observations. Sample variance and standard deviation use n − 1.',notes:['A mode is shown only when a value occurs more than once. If several values share the highest frequency, all are shown.']},
+    percentage:{interpretation:'A total of the selected cases out of the overall cases fall into the measured subgroup.',notes:['This is a descriptive percentage. Make sure categories are mutually exclusive and the denominator is clearly defined.']},
+    'coefficient-variation':{interpretation:'The standard deviation is '+ 'the displayed percentage of the mean.',notes:['There is no universal threshold for a low or high coefficient of variation. Compare only meaningful ratio-scale variables with a positive mean.']},
+    slovin:{interpretation:'The result is rounded upward so the sample size is not below the estimate.',notes:['Slovin is a practical approximation often used in student projects, but it is not a substitute for sample-size planning based on design, proportion, power, confidence level, and target effect. State the assumptions when using it.']},
+    cochran:{interpretation:'Finite-population correction is applied because the population size is known.',notes:['This assumes simple random sampling for a proportion. Add nonresponse allowance or design effect when the study design requires it.']},
+    'krejcie-morgan':{interpretation:'The result is rounded upward to a whole number of respondents.',notes:['X² = 3.841, P = 0.5, and d = 0.05 are commonly used for 95% confidence and 5% precision. Adjust the parameters to the research design.']},
+    pearson:{interpretation:'The direction is '+ 'shown by the sign; the absolute coefficient summarizes the strength of the linear association in this sample.',notes:['Correlation does not establish causation. Inspect outliers and the shape of the relationship; Pearson summarizes linear association.']},
+    spearman:{interpretation:'The ranked monotonic relationship is summarized by the Spearman coefficient.',notes:['Spearman is suitable for ordinal data or monotonic relationships that do not need to be linear. This compact calculator does not calculate the p-value.']},
+    'chi-square':{interpretation:'Cramer’s V ranges from 0 to 1; larger values indicate stronger association in the contingency table.',notes:['Check independence of observations and expected cell frequencies.','This calculator does not compute the p-value or continuity correction.']},
+    'one-sample-t':{interpretation:'The t statistic expresses how far the sample mean is from the reference value in standard-error units.',notes:['This calculates the t statistic, not a significance decision. Specify the hypothesis direction and alpha level, then obtain a p-value or critical value from the t distribution.']},
+    'linear-regression':{interpretation:'A one-unit increase in X is associated with a change in predicted Y equal to the displayed slope, in this simple linear model.',notes:['Regression describes a predictive pattern and does not automatically establish causation. Check linearity, independence, homoscedasticity, residual behavior, and influential observations before inferential conclusions.']},
+    'cronbach-alpha':{interpretation:'Alpha summarizes internal consistency across the items in this sample; interpretation must consider the construct and dimensionality.',notes:['Ensure items measure the intended construct, missing data are handled consistently, and negatively keyed items are reverse-coded. A high alpha does not prove unidimensionality or validity.']},
+    'z-score':{interpretation:'The observation is '+ 'relative to the reference mean.',notes:['Use population σ when known. If a sample standard deviation is used, interpret this as a standardized score based on a sample estimate.']},
+    'likert-index':{interpretation:'The actual score reaches the displayed percentage of the maximum ideal score.',notes:['This is a percentage score index. Low, moderate, or high categories must follow the instrument guide or research design, not be assigned without a basis.']}
+  };
+  const EN_STEP_REPLACEMENTS = [
+    ['Varians setiap item','Variance of each item'],['Jumlah varians item','Sum of item variances'],
+    ['Varians skor total','Total-score variance'],['Pembilang','Numerator'],['Penyebut','Denominator'],
+    ['Dibulatkan ke atas menjadi','Rounded upward to'],['Peringkat X','Rank X'],['Peringkat Y','Rank Y'],
+    ['Hitung Eᵢⱼ','Calculate Eᵢⱼ'],['Intersep','Intercept'],['Koefisien X','X coefficient'],
+    ['Sampel awal','Initial sample size'],['Jumlah observasi','Number of observations'],
+    ['hasil kali deviasi','cross-deviation sum'],['Jumlah pasangan','Number of pairs']
+  ];
+  const EN_ERRORS = [
+    ['Masukkan minimal dua angka.','Enter at least two numbers.'],
+    ['Masukkan minimal tiga pasangan observasi.','Enter at least three paired observations.'],
+    ['Jumlah data X dan Y harus sama.','X and Y must contain the same number of values.'],
+    ['Variabel X tidak memiliki variasi.','Variable X has no variation.'],
+    ['Variabel Y tidak memiliki variasi.','Variable Y has no variation.'],
+    ['Korelasi tidak dapat dihitung jika salah satu variabel tidak memiliki variasi.','Correlation cannot be calculated when either variable has no variation.'],
+    ['Tabel minimal dua baris dan dua kolom.','The table must contain at least two rows and two columns.'],
+    ['Semua baris harus memiliki jumlah kolom sama.','Every row must have the same number of columns.'],
+    ['Frekuensi tidak boleh negatif.','Frequencies cannot be negative.'],
+    ['Total frekuensi harus lebih besar dari nol.','The total frequency must be greater than zero.'],
+    ['Masukkan minimal dua responden dan dua item.','Enter at least two respondents and two items.'],
+    ['Semua responden harus memiliki jumlah jawaban item yang sama.','Every respondent must have the same number of item responses.'],
+    ['Ukuran populasi harus bilangan bulat positif.','Population size must be a positive integer.'],
+    ['Standar deviasi harus lebih besar dari nol.','Standard deviation must be greater than zero.'],
+    ['Mean harus lebih besar dari nol.','Mean must be greater than zero.'],
+    ['Jumlah keseluruhan harus lebih besar dari nol.','The total count must be greater than zero.'],
+    ['Jumlah bagian harus berada di antara nol dan jumlah keseluruhan.','The part count must be between zero and the total count.'],
+    ['Gunakan mean positif dan standar deviasi tidak negatif untuk interpretasi CV ini.','Use a positive mean and a non-negative standard deviation for this CV interpretation.'],
+    ['Margin of error harus lebih dari 0 dan kurang dari 1.','Margin of error must be greater than 0 and less than 1.'],
+    ['Periksa nilai Z, p (0–1), dan margin of error (0–1).','Check Z, p (0–1), and margin of error (0–1).'],
+    ['Periksa N, X², proporsi P (0–1), dan presisi d (0–1).','Check N, X², proportion P (0–1), and precision d (0–1).'],
+    ['Korelasi tidak dapat dihitung jika salah satu variabel tidak memiliki variasi.','Correlation cannot be calculated when either variable has no variation.'],
+    ['Ada frekuensi harapan nol; kategori kosong perlu ditinjau.','An expected frequency is zero; review empty categories.'],
+    ['Standar deviasi harus positif dan n bilangan bulat minimal 2.','Standard deviation must be positive and n must be an integer of at least 2.'],
+    ['Varians skor total nol; alpha tidak dapat dihitung.','Total-score variance is zero; alpha cannot be calculated.'],
+    ['Skor ideal harus positif; skor aktual berada antara nol dan skor ideal.','The ideal score must be positive; the actual score must be between zero and the ideal score.']
+  ];
+  const TEXT = {
+    eyebrow:'SOCIOSTAT LEARNING TOOLS',
+    title:'Rumus & Kalkulator Statistik',
+    subtitle:'Pelajari rumus, masukkan nilai langsung pada simbol, dan lihat hasil serta langkah perhitungan.',
+    calculator:'Kalkulator Rumus',tables:'Tabel Nilai Kritis',
+    count:'kalkulator interaktif',local:'Perhitungan berjalan di browser',private:'Data tidak dikirim ke server',
+    search:'Cari rumus, metode, atau kata kunci…',all:'Semua',
+    formula:'RUMUS',enter:'Masukkan nilai pada simbol rumus',data:'Data yang digunakan',
+    dataHelp:'Klik simbol variabel pada rumus untuk mengisi data di sini.',
+    editData:'Edit data',calculate:'Hitung hasil',result:'HASIL PERHITUNGAN',
+    steps:'Langkah perhitungan',notes:'Catatan penggunaan',empty:'Hasil akan muncul setelah nilai yang diperlukan diisi.',
+    invalid:'Periksa kembali nilai yang dimasukkan.',searchEmpty:'Tidak ada kalkulator yang cocok dengan pencarian.',
+    categories:{'Semua':'Semua','Deskriptif':'Deskriptif','Sampling':'Sampling','Hubungan':'Hubungan','Pengujian':'Pengujian','Regresi':'Regresi','Instrumen':'Instrumen'}
+  };
+  const TEXT_EN = {
+    eyebrow:'SOCIOSTAT LEARNING TOOLS',title:'Statistics Formula & Calculator',
+    subtitle:'Learn each formula, edit values directly inside its symbols, and see the result and calculation steps.',
+    calculator:'Formula Calculator',tables:'Critical-Value Tables',
+    count:'interactive calculators',local:'Calculations run in your browser',private:'Data is not sent to a server',
+    search:'Search a formula, method, or keyword…',all:'All',
+    formula:'FORMULA',enter:'Enter values directly in the formula symbols',data:'Data inputs',
+    dataHelp:'Click a variable symbol in the formula to focus its data input.',
+    editData:'Edit data',calculate:'Calculate',result:'CALCULATION RESULT',
+    steps:'Calculation steps',notes:'Usage notes',empty:'Results appear after the required values are entered.',
+    invalid:'Check the values you entered.',searchEmpty:'No calculator matches this search.',
+    categories:{'Semua':'All','Deskriptif':'Descriptive','Sampling':'Sampling','Hubungan':'Relationships','Pengujian':'Hypothesis Testing','Regresi':'Regression','Instrumen':'Measurement'}
+  };
+  const F = (key,symbol) => ({type:'field',key,symbol});
+  const X = value => ({type:'text',value});
+  const FR = (top,bottom) => ({type:'fraction',top,bottom});
+  const SQ = value => ({type:'sqrt',children:Array.isArray(value)?value:[X(value)]});
+  const FORMULA_LAYOUTS = {
+    descriptive:[X('x̄ = '),FR([X('Σ'),F('values','X')],X('n')),X('     s² = '),FR(X('Σ(xᵢ − x̄)²'),X('n − 1')),X('     s = √s²')],
+    percentage:[X('P = '),FR(F('part','f'),F('total','N')),X(' × 100%')],
+    'coefficient-variation':[X('CV = '),FR(F('sd','s'),F('mean','x̄')),X(' × 100%')],
+    slovin:[X('n = '),FR(F('population','N'),[X('1 + '),F('population','N'),X(' × '),F('error','e'),X('²')])],
+    cochran:[X('n₀ = '),FR([F('z','z'),X('² × '),F('p','p'),X('(1 − p)')],[F('error','e'),X('²')]),X('     n = '),FR(X('n₀'),[X('1 + '),FR(X('n₀ − 1'),F('population','N'))])],
+    'krejcie-morgan':[X('s = '),FR([F('chi','X²'),X(' × '),F('population','N'),X(' × '),F('p','P'),X('(1 − P)')],[F('precision','d'),X('²(N − 1) + X²P(1 − P)')])],
+    pearson:[X('r = '),FR([X('Σ[('),F('x','X'),X(' − x̄)('),F('y','Y'),X(' − ȳ)]')],SQ('Σ(x − x̄)² × Σ(y − ȳ)²'))],
+    spearman:[X('ρ = corr[rank('),F('x','X'),X('), rank('),F('y','Y'),X(')]')],
+    'chi-square':[X('χ² = Σ[(O − E)² / E]     V = '),SQ([FR(X('χ²'),X('n × min(r − 1, c − 1)'))]),X('     '),F('table','O')],
+    'one-sample-t':[X('t = '),FR([F('mean','x̄'),X(' − '),F('mu','μ₀')],[F('sd','s'),X(' / √'),F('n','n')]),X('     df = n − 1')],
+    'linear-regression':[X('Ŷ = a + bX     b = '),FR(X('Sxy'),X('SSx')),X('     '),F('x','X'),X(' , '),F('y','Y')],
+    'cronbach-alpha':[X('α = '),FR(X('k'),X('k − 1')),X(' × [1 − '),FR(X('Σsᵢ²'),X('sₜ²')),X(']     '),F('matrix','R')],
+    'z-score':[X('z = '),FR([F('x','X'),X(' − '),F('mean','μ')],F('sd','σ'))],
+    'likert-index':[X('Indeks = '),FR(F('actual','A'),F('ideal','Smax')),X(' × 100%')]
+  };
+  function currentText(){return I18N.getLang()==='id'?TEXT:TEXT_EN;}
+  function metaFor(def,id){return I18N.getLang()==='id'?{category:def.category,name:def.name,description:def.description}:EN_META[id]||{category:def.category,name:def.name,description:def.description};}
+  function fieldFor(field){
+    if(I18N.getLang()==='id')return {label:field.label,help:field.help||''};
+    const entry=EN_FIELDS[field.key]||[];
+    return {label:entry[0]||field.label,help:entry[1]||''};
+  }
+  function resultFor(id,raw){
+    if(I18N.getLang()==='id')return raw;
+    const r={...raw,metrics:raw.metrics.map(m=>({...m,label:EN_METRICS[m.label]||m.label,value:m.value==='Tidak ada modus tunggal'?'No unique mode':m.value})),steps:raw.steps.map(s=>EN_STEP_REPLACEMENTS.reduce((v,p)=>v.replace(p[0],p[1]),s))};
+    const copy=EN_COPY[id]||{};
+    if(copy.headline)r.headline=copy.headline;
+    if(copy.interpretation)r.interpretation=copy.interpretation;
+    if(copy.notes)r.notes=copy.notes;
+    if(id==='coefficient-variation')r.interpretation='The standard deviation equals '+String(raw.metrics.find(m=>m.label==='Koefisien variasi')?.value||'')+' of the mean.';
+    if(id==='pearson')r.interpretation='The direction is '+(Number(raw.metrics[0].value)>0?'positive':Number(raw.metrics[0].value)<0?'negative':'neutral')+'; the absolute coefficient summarizes linear association strength in this sample.';
+    if(id==='spearman')r.interpretation='The ranked monotonic association is '+(Number(raw.metrics[0].value)>0?'positive':Number(raw.metrics[0].value)<0?'negative':'neutral')+'.';
+    if(id==='z-score')r.interpretation=Number(raw.metrics[0].value)>0?'The observation is above the reference mean.':Number(raw.metrics[0].value)<0?'The observation is below the reference mean.':'The observation equals the reference mean.';
+    return r;
+  }
+  function errorFor(error){
+    if(I18N.getLang()==='id')return error;
+    return EN_ERRORS.reduce((v,p)=>v.replace(p[0],p[1]),error);
+  }
   function render(container){
-    if(!container)throw Error('Area kalkulator tidak tersedia.');
-    container.innerHTML='';let selected='descriptive',category='Semua',query='';
+    if(!container)throw new Error('Formula area unavailable.');
+    container.innerHTML='';
+    let view='calculator',selected='descriptive',category='Semua',query='';
+    const t=currentText();
     const page=el('div',{class:'formula-page'});
     const hero=el('section',{class:'formula-hero'},
-      el('div',{class:'formula-eyebrow'},'SOCIOSTAT LEARNING TOOLS'),
-      el('h1',{},'Rumus & Kalkulator Statistik'),
-      el('p',{},'Pelajari konsep, masukkan angka, lihat langkah perhitungan, dan pahami batas penggunaan setiap rumus.'),
-      el('div',{class:'formula-hero-meta'},el('span',{},CATALOG.length+' kalkulator interaktif'),el('span',{},'Berjalan langsung di browser'),el('span',{},'Data tidak dikirim ke server'))
+      el('div',{class:'formula-eyebrow'},t.eyebrow),
+      el('h1',{},t.title),
+      el('p',{},t.subtitle),
+      el('div',{class:'formula-hero-meta'},
+        el('span',{},CATALOG.length+' '+t.count),
+        el('span',{},t.local),
+        el('span',{},t.private)
+      )
     );
-    const search=el('input',{type:'search',class:'formula-search',placeholder:'Cari rumus, metode, atau kata kunci…','aria-label':'Cari kalkulator'});
-    const categories=el('div',{class:'formula-categories'}),list=el('div',{class:'formula-list'}),detail=el('section',{class:'formula-detail'});
-    function renderCategories(){categories.innerHTML='';CATEGORIES.forEach(c=>{const b=el('button',{type:'button',class:'formula-category'+(c===category?' active':'')},c);b.addEventListener('click',()=>{category=c;renderCategories();renderList();});categories.appendChild(b);});}
-    function renderList(){list.innerHTML='';const items=CATALOG.filter(d=>(category==='Semua'||d.category===category)&&(!query||(d.name+' '+d.description+' '+d.category+' '+d.formula).toLowerCase().includes(query)));if(!items.length){list.appendChild(el('div',{class:'formula-empty'},'Tidak ada kalkulator yang cocok dengan pencarian.'));return;}items.forEach(d=>{const b=el('button',{type:'button',class:'formula-card'+(d.id===selected?' active':'')},el('span',{class:'formula-card-category'},d.category),el('strong',{},d.name),el('span',{class:'formula-card-desc'},d.description),el('code',{},d.formula));b.addEventListener('click',()=>{selected=d.id;renderList();renderDetail();});list.appendChild(b);});}
-    function renderDetail(){
-      const d=CATALOG.find(x=>x.id===selected)||CATALOG[0];detail.innerHTML='';
-      const head=el('div',{class:'formula-detail-head'},el('div',{class:'formula-detail-kicker'},d.category.toUpperCase()),el('h2',{},d.name),el('p',{},d.description),el('div',{class:'formula-equation'},el('span',{},'RUMUS'),el('code',{},d.formula)));
-      const form=el('form',{class:'formula-input-form'}),inputs=[];
-      d.fields.forEach(field=>{const w=el('label',{class:'formula-field'},el('span',{class:'formula-field-label'},field.label));let input;if(field.kind==='matrix'||field.kind==='list'){input=el('textarea',{rows:field.kind==='matrix'?'5':'3',class:'formula-field-control '+(field.kind==='matrix'?'formula-matrix':'formula-list-input'),spellcheck:'false'});input.value=field.value;}else{input=el('input',{type:'number',step:'any',class:'formula-field-control',value:field.value});}input.dataset.field=field.key;if(field.help)w.appendChild(el('small',{class:'formula-field-help'},field.help));w.appendChild(input);inputs.push(input);form.appendChild(w);});
-      const error=el('div',{class:'formula-error','aria-live':'polite'}),submit=el('button',{type:'submit',class:'formula-calculate-button'},'Hitung hasil');form.append(submit,error);
-      const output=el('div',{class:'formula-result','aria-live':'polite'},el('div',{class:'formula-result-empty'},'Isi nilai lalu pilih “Hitung hasil” untuk melihat perhitungan.'));
-      form.addEventListener('submit',e=>{e.preventDefault();error.textContent='';const values={};inputs.forEach(input=>values[input.dataset.field]=input.value);try{renderResult(output,calculate(d.id,values));}catch(err){output.innerHTML='';output.appendChild(el('div',{class:'formula-result-empty'},'Hasil belum tersedia. Periksa kembali input Anda.'));error.textContent=err&&err.message?err.message:'Perhitungan tidak dapat dilakukan.';}});
-      detail.append(head,form,output);
+    const pageTabs=el('div',{class:'formula-page-tabs'});
+    const calculatorView=el('div',{class:'formula-calculator-view'});
+    function activate(next){
+      view=next;
+      pageTabs.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+      calculatorView.innerHTML='';
+      if(view==='tables'){
+        if(typeof StatisticalTables==='undefined'){
+          calculatorView.appendChild(el('div',{class:'formula-result-empty'},'Statistical reference tables are not available.'));
+        }else StatisticalTables.render(calculatorView);
+      }else renderCalculator();
     }
-    function renderResult(target,r){target.innerHTML='';target.appendChild(el('div',{class:'formula-result-top'},el('div',{class:'formula-result-kicker'},'HASIL PERHITUNGAN'),el('strong',{class:'formula-result-headline'},r.headline),el('p',{},r.interpretation)));const metrics=el('div',{class:'formula-metrics'});r.metrics.forEach(m=>metrics.appendChild(el('div',{class:'formula-metric'},el('span',{},m.label),el('strong',{},typeof m.value==='number'?fmt(m.value):String(m.value)))));const steps=el('div',{class:'formula-explanation'},el('h3',{},'Langkah perhitungan'));r.steps.forEach((s,i)=>steps.appendChild(el('div',{class:'formula-step'},el('span',{class:'formula-step-index'},String(i+1).padStart(2,'0')),el('span',{},s))));const notes=el('div',{class:'formula-notes'},el('h3',{},'Catatan penggunaan'));r.notes.forEach(n=>notes.appendChild(el('p',{},n)));target.append(metrics,steps,notes);}
-    search.addEventListener('input',()=>{query=search.value.trim().toLowerCase();renderList();});
-    renderCategories();renderList();renderDetail();
-    page.append(hero,el('div',{class:'formula-toolbar'},search),categories,el('div',{class:'formula-layout'},list,detail));container.appendChild(page);
+    [['calculator',t.calculator],['tables',t.tables]].forEach(([key,label])=>{
+      const b=el('button',{type:'button',class:'formula-page-tab'+(view===key?' active':'')},label);
+      b.dataset.view=key;
+      b.addEventListener('click',()=>activate(key));
+      pageTabs.appendChild(b);
+    });
+    function renderCalculator(){
+      calculatorView.innerHTML='';
+      const search=el('input',{type:'search',class:'formula-search',placeholder:t.search,'aria-label':t.search});
+      const categories=el('div',{class:'formula-categories'});
+      const list=el('div',{class:'formula-list'});
+      const detail=el('section',{class:'formula-detail'});
+      function renderCategories(){
+        categories.innerHTML='';
+        const cats=['Semua',...new Set(CATALOG.map(d=>d.category))];
+        cats.forEach(c=>{
+          const b=el('button',{type:'button',class:'formula-category'+(c===category?' active':'')},I18N.getLang()==='id'?c:(TEXT_EN.categories[c]||c));
+          b.addEventListener('click',()=>{category=c;renderCategories();renderList();});
+          categories.appendChild(b);
+        });
+      }
+      function renderList(){
+        list.innerHTML='';
+        const defs=CATALOG.filter(d=>{
+          const meta=metaFor(d,d.id);
+          const searchable=(meta.name+' '+meta.description+' '+meta.category+' '+d.formula).toLowerCase();
+          return (category==='Semua'||d.category===category)&&(!query||searchable.includes(query));
+        });
+        if(!defs.length){list.appendChild(el('div',{class:'formula-empty'},t.searchEmpty));return;}
+        defs.forEach(d=>{
+          const m=metaFor(d,d.id);
+          const b=el('button',{type:'button',class:'formula-card'+(d.id===selected?' active':'')},
+            el('span',{class:'formula-card-category'},m.category),
+            el('strong',{},m.name),
+            el('span',{class:'formula-card-desc'},m.description)
+          );
+          b.addEventListener('click',()=>{selected=d.id;renderList();renderDetail();});
+          list.appendChild(b);
+        });
+      }
+      function renderNode(node,parent,fieldInputs,fieldDefs){
+        if(node.type==='text'){parent.appendChild(el('span',{class:'formula-math-text'},node.value));return;}
+        if(node.type==='sqrt'){
+          const root=el('span',{class:'formula-square-root'});
+          root.appendChild(el('span',{class:'formula-root-symbol'},'√'));
+          const radicand=el('span',{class:'formula-radicand'});
+          (node.children||[]).forEach(child=>renderNode(child,radicand,fieldInputs,fieldDefs));
+          root.appendChild(radicand);
+          parent.appendChild(root);
+          return;
+        }
+        if(node.type==='field'){
+          const field=fieldDefs.find(f=>f.key===node.key);
+          if(!field)return;
+          if(field.kind==='number'){
+            const wrap=el('label',{class:'formula-inline-variable',title:fieldFor(field).label});
+            wrap.appendChild(el('span',{class:'formula-inline-symbol'},node.symbol));
+            const input=el('input',{type:'number',step:'any',class:'formula-inline-input','aria-label':fieldFor(field).label,value:field.value,'data-field':node.key});
+            fieldInputs.push(input);
+            wrap.appendChild(input);
+            parent.appendChild(wrap);
+          }else{
+            const chip=el('button',{type:'button',class:'formula-variable-chip',title:t('Click to enter this variable’s data','Klik untuk memasukkan data variabel ini')},node.symbol);
+            chip.addEventListener('click',()=>{
+              const target=detail.querySelector('[data-data-field="'+node.key+'"]');
+              if(target){target.focus();target.scrollIntoView({behavior:'smooth',block:'center'});}
+            });
+            parent.appendChild(chip);
+          }
+          return;
+        }
+        if(node.type==='fraction'){
+          const frac=el('span',{class:'formula-fraction'});
+          const top=el('span',{class:'formula-fraction-numerator'});
+          const bottom=el('span',{class:'formula-fraction-denominator'});
+          (Array.isArray(node.top)?node.top:[node.top]).forEach(x=>renderNode(x,top,fieldInputs,fieldDefs));
+          (Array.isArray(node.bottom)?node.bottom:[node.bottom]).forEach(x=>renderNode(x,bottom,fieldInputs,fieldDefs));
+          frac.append(top,bottom);
+          parent.appendChild(frac);
+        }
+      }
+      function renderDetail(){
+        const d=CATALOG.find(x=>x.id===selected)||CATALOG[0],m=metaFor(d,d.id),fieldInputs=[];
+        detail.innerHTML='';
+        const head=el('div',{class:'formula-detail-head'},
+          el('div',{class:'formula-detail-kicker'},m.category.toUpperCase()),
+          el('h2',{},m.name),
+          el('p',{},m.description),
+          el('div',{class:'formula-equation'},el('span',{},t.formula),el('div',{class:'formula-equation-math'}))
+        );
+        const equation=head.querySelector('.formula-equation-math');
+        (FORMULA_LAYOUTS[d.id]||[X(d.formula)]).forEach(node=>renderNode(node,equation,fieldInputs,d.fields));
+
+        const help=el('p',{class:'formula-input-caption'},t.enter);
+        const dataPanel=el('div',{class:'formula-data-panel'});
+        const dataFields=d.fields.filter(f=>f.kind!=='number');
+        if(dataFields.length){
+          dataPanel.appendChild(el('div',{class:'formula-data-heading'},t.data));
+          dataFields.forEach(field=>{
+            const meta=fieldFor(field);
+            const wrap=el('label',{class:'formula-field formula-data-field'},el('span',{class:'formula-field-label'},meta.label));
+            const input=el('textarea',{rows:field.kind==='matrix'?'5':'3',class:'formula-field-control '+(field.kind==='matrix'?'formula-matrix':'formula-list-input'),spellcheck:'false','data-data-field':field.key});
+            input.value=field.value;
+            if(meta.help)wrap.appendChild(el('small',{class:'formula-field-help'},meta.help));
+            wrap.appendChild(input);
+            dataPanel.appendChild(wrap);
+          });
+          const hint=el('p',{class:'formula-data-help'},t.dataHelp);
+          dataPanel.appendChild(hint);
+        }
+        const output=el('div',{class:'formula-result','aria-live':'polite'},el('div',{class:'formula-result-empty'},t.empty));
+        const error=el('div',{class:'formula-error','aria-live':'polite'});
+        const button=el('button',{type:'button',class:'formula-calculate-button'},t.calculate);
+        const values={};
+        d.fields.forEach(f=>values[f.key]=f.value);
+        function syncAndCalculate(sourceInput){
+          if(sourceInput){
+            const key=sourceInput.dataset.field||sourceInput.dataset.dataField;
+            if(key)values[key]=sourceInput.value;
+            detail.querySelectorAll('[data-field="'+key+'"],[data-data-field="'+key+'"]').forEach(elm=>{
+              if(elm!==sourceInput)elm.value=sourceInput.value;
+            });
+          }
+          try{
+            const result=resultFor(d.id,calculate(d.id,values));
+            error.textContent='';
+            renderResult(output,result);
+          }catch(err){
+            error.textContent=errorFor(err&&err.message?err.message:String(err));
+          }
+        }
+        fieldInputs.forEach(input=>input.addEventListener('input',()=>syncAndCalculate(input)));
+        dataPanel.querySelectorAll('textarea').forEach(input=>input.addEventListener('change',()=>syncAndCalculate(input)));
+        button.addEventListener('click',()=>syncAndCalculate(null));
+        const actionRow=el('div',{class:'formula-action-row'},button,error);
+        detail.append(head,help);
+        if(dataFields.length)detail.appendChild(dataPanel);
+        detail.append(actionRow,output);
+        syncAndCalculate(null);
+      }
+      search.addEventListener('input',()=>{query=search.value.trim().toLowerCase();renderList();});
+      renderCategories();
+      renderList();
+      renderDetail();
+      calculatorView.append(el('div',{class:'formula-toolbar'},search),categories,el('div',{class:'formula-layout'},list,detail));
+    }
+    page.append(hero,pageTabs,calculatorView);
+    container.appendChild(page);
+    renderCalculator();
   }
+
   return {render,calculate,catalog:()=>CATALOG.map(({id,category,name,description,formula})=>({id,category,name,description,formula}))};
 })();

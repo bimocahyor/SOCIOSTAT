@@ -157,7 +157,7 @@ const App = (() => {
       onclick: () => navigate('home')
     },
       el('span', { class: 'workflow-home-icon', 'aria-hidden': 'true' }, '⌂'),
-      el('span', {}, 'Home')
+      el('span', {}, isId ? 'Beranda' : 'Home')
     );
 
     const steps = [
@@ -636,34 +636,77 @@ const App = (() => {
 
   function renderAnalyzeModule(container) {
     const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
+    if (!ws) return;
     ws.innerHTML = '';
+    const isId = I18N.getLang() === 'id';
+    const localizedLabels = {
+      'Descriptive Statistics':'Statistik Deskriptif','Frequencies':'Frekuensi','Crosstabs + Chi-Square':'Tabulasi Silang + Chi-Square',
+      'Compare Means':'Uji Perbedaan Rata-rata','One-Sample T-Test':'Uji t Satu Sampel',
+      'Independent-Samples T-Test':'Uji t Dua Sampel Independen','Paired-Samples T-Test':'Uji t Berpasangan',
+      'One-Way ANOVA':'ANOVA Satu Arah','Correlate':'Korelasi','Bivariate Correlation':'Korelasi Bivariat',
+      'Regression':'Regresi','Linear Regression':'Regresi Linear','Binary Logistic Regression':'Regresi Logistik Biner',
+      'Scale / Reliability':'Skala / Reliabilitas',"Reliability (Cronbach's α)":'Reliabilitas (Cronbach Alpha)',
+      'Dimension Reduction':'Reduksi Dimensi','Exploratory Factor Analysis':'Analisis Faktor Eksploratori',
+      'Nonparametric Tests':'Uji Nonparametrik','Cluster Analysis':'Analisis Klaster','K-Means Cluster Analysis':'Analisis Klaster K-Means',
+      'Survival Analysis':'Analisis Survival','Kaplan-Meier':'Kaplan-Meier',
+      'Probability & Distributions':'Probabilitas & Distribusi','Probability Calculator':'Kalkulator Probabilitas',
+      "Student's t Distribution":'Distribusi t Student'
+    };
+    const localizedDescriptions = {
+      'Count and percent for each value':'Hitung frekuensi dan persentase setiap kategori.',
+      'Mean, SD, min/max, skewness':'Mean, standar deviasi, nilai minimum/maksimum, dan kemencengan.',
+      'Association between categorical variables':'Asosiasi antara variabel kategorik.',
+      'Compare one mean to a known value':'Bandingkan satu rata-rata dengan nilai acuan.',
+      'Compare two independent groups':'Bandingkan rata-rata dua kelompok independen.',
+      'Compare two related measurements':'Bandingkan dua pengukuran berpasangan.',
+      'Compare three or more groups':'Bandingkan tiga kelompok atau lebih.',
+      'Pearson, Spearman, or Kendall':'Pearson, Spearman, atau Kendall.',
+      'Predict a continuous outcome':'Prediksi variabel hasil numerik.',
+      'Predict a binary outcome':'Prediksi variabel hasil biner.',
+      'Internal consistency of Likert scales':'Konsistensi internal butir skala Likert.',
+      'Find latent constructs':'Temukan konstruk laten.',
+      'Mann-Whitney, Wilcoxon, Kruskal-Wallis, Friedman':'Mann-Whitney, Wilcoxon, Kruskal-Wallis, dan Friedman.',
+      'Classify cases into k groups':'Kelompokkan kasus ke dalam k klaster.',
+      'Survival curves and log-rank test':'Kurva survival dan uji log-rank.',
+      'Normal distribution: Z-score, probability, critical Z, p-value.':'Distribusi normal: skor Z, probabilitas, nilai kritis, dan p-value.',
+      'Critical t, p-value, hypothesis test, reference table, graph.':'Nilai kritis t, p-value, uji hipotesis, tabel referensi, dan grafik.'
+    };
+    const showProcedureLabel = value => isId ? (localizedLabels[value] || value) : value;
+    const showProcedureDescription = value => isId ? (localizedDescriptions[value] || value) : value;
 
     const wrap = el('div', { class: 'analyze-workspace' });
     wrap.appendChild(el('div', { class: 'analyze-header' },
-      el('h2', {}, '📊 Analyze'),
-      el('p', {}, 'Select a statistical procedure. ' + (_appMode === 'simple' ? 'Start with a research question below, or browse procedures.' : 'All procedures are available below.'))
+      el('h2', {}, '📊 ' + (isId ? 'Analisis' : 'Analyze')),
+      el('p', {}, isId
+        ? (_appMode === 'simple' ? 'Mulai dari tujuan penelitian atau pilih prosedur statistik yang sesuai.' : 'Telusuri seluruh prosedur statistik dan tentukan pengaturan analisis secara langsung.')
+        : (_appMode === 'simple' ? 'Start with your research objective or choose a suitable statistical procedure.' : 'Browse all statistical procedures and configure your analysis directly.'))
     ));
+    wrap.appendChild(el('button', {
+      type:'button',
+      class:'advisor-launch-button',
+      onclick:()=>ResearchGuide.open()
+    }, isId ? '✦ Analisis Otomatis dari Cerita Penelitian' : '✦ Automatic Analysis from Research Description'));
 
     // Simple mode: guided question chips
     if (_appMode === 'simple') {
       const qBox = el('div', { class: 'analyze-question-box' });
-      qBox.appendChild(el('h3', {}, '💡 What do you want to know?'));
+      qBox.appendChild(el('h3', {}, isId ? '💡 Apa yang ingin Anda ketahui?' : '💡 What do you want to know?'));
       const questions = [
-        { label: 'Describe my data', action: () => GuidedAnalysis.open() },
-        { label: 'Compare groups', action: () => GuidedAnalysis.open() },
-        { label: 'Find relationships', action: () => GuidedAnalysis.open() },
-        { label: 'Predict an outcome', action: () => GuidedAnalysis.open() },
-        { label: 'Analyze questionnaire', action: () => GuidedAnalysis.open() },
-        { label: 'Find dimensions/factors', action: () => GuidedAnalysis.open() },
-        { label: 'Cluster cases', action: () => GuidedAnalysis.open() },
+        { label: isId ? 'Gambarkan data' : 'Describe my data' },
+        { label: isId ? 'Bandingkan kelompok' : 'Compare groups' },
+        { label: isId ? 'Cari hubungan' : 'Find relationships' },
+        { label: isId ? 'Prediksi hasil' : 'Predict an outcome' },
+        { label: isId ? 'Uji reliabilitas kuesioner' : 'Analyze questionnaire reliability' },
+        { label: isId ? 'Cari dimensi/faktor' : 'Find dimensions/factors' },
+        { label: isId ? 'Kelompokkan kasus' : 'Cluster cases' },
       ];
       const chips = el('div', { class: 'question-chips' });
       questions.forEach(q => {
-        chips.appendChild(el('div', { class: 'question-chip', onclick: () => GuidedAnalysis.open() }, q.label));
+        chips.appendChild(el('button', { type:'button', class:'question-chip', onclick: () => ResearchGuide.open() }, q.label));
       });
       qBox.appendChild(chips);
       qBox.appendChild(el('p', { style: { fontSize:'11px', color:'var(--text-muted)', marginTop:'10px' } },
-        'Simple Mode menampilkan prosedur inti. Gunakan Pro Mode untuk membuka metode lanjutan dan pencarian langsung.'));
+        isId ? 'Simple Mode menampilkan prosedur inti dan panduan. Gunakan Pro untuk membuka katalog lengkap dan pencarian langsung.' : 'Simple Mode provides core procedures and guidance. Switch to Pro for the full catalogue and direct search.'));
       wrap.appendChild(qBox);
     }
 
@@ -726,8 +769,8 @@ const App = (() => {
 
     if (_appMode === 'pro') {
       const searchBox = el('div', { class:'pro-procedure-search' },
-        el('label', {}, 'Cari prosedur'),
-        el('input', { type:'search', placeholder:'Contoh: regresi, korelasi, reliability…', 'aria-label':'Cari prosedur analisis' })
+        el('label', {}, isId ? 'Cari prosedur' : 'Search procedures'),
+        el('input', { type:'search', placeholder:isId?'Contoh: regresi, korelasi, reliabilitas…':'Example: regression, correlation, reliability…', 'aria-label':isId?'Cari prosedur analisis':'Search analysis procedures' })
       );
       const searchInput = searchBox.querySelector('input');
       searchInput.addEventListener('input', () => { procedureSearch = searchInput.value.trim().toLowerCase(); renderDomainCatalog(); });
@@ -738,16 +781,16 @@ const App = (() => {
     const domainTabs = el('div', { class: 'recommendation-tabs', role: 'tablist', 'aria-label': 'Analysis recommendations' });
     const domainContent = el('div', { class: 'recommendation-content' });
     const domainOptions = [
-      { key: 'social', label: 'Analisis Sosial', note: 'Untuk penelitian sosiologi, survei masyarakat, perilaku, hubungan sosial, dan evaluasi program.' },
-      { key: 'business', label: 'Analisis Bisnis', note: 'Untuk perusahaan, pelanggan, penjualan, segmentasi pasar, kinerja, dan pengambilan keputusan.' },
-      { key: 'all', label: 'Semua Prosedur', note: 'Lihat seluruh prosedur statistik yang tersedia di SOCIOSTAT.' }
+      { key: 'social', label: isId ? 'Analisis Sosial' : 'Social Analysis', note: isId ? 'Untuk penelitian sosiologi, survei masyarakat, perilaku, hubungan sosial, dan evaluasi program.' : 'For sociology research, community surveys, behavior, social relationships, and program evaluation.' },
+      { key: 'business', label: isId ? 'Analisis Bisnis' : 'Business Analysis', note: isId ? 'Untuk perusahaan, pelanggan, penjualan, segmentasi pasar, kinerja, dan pengambilan keputusan.' : 'For companies, customers, sales, market segmentation, performance, and decision-making.' },
+      { key: 'all', label: isId ? 'Semua Prosedur' : 'All Procedures', note: isId ? 'Lihat seluruh prosedur statistik yang tersedia di SOCIOSTAT.' : 'Browse every statistical procedure available in SOCIOSTAT.' }
     ];
 
     function renderDomainCatalog() {
       const active = domainOptions.find(item => item.key === selectedDomain) || domainOptions[0];
       domainIntro.innerHTML = '';
       domainIntro.append(
-        el('div', { class: 'recommendation-kicker' }, 'RECOMMENDED ANALYSIS'),
+        el('div', { class: 'recommendation-kicker' }, isId ? 'REKOMENDASI ANALISIS' : 'RECOMMENDED ANALYSIS'),
         el('h3', {}, active.label),
         el('p', {}, active.note)
       );
@@ -759,25 +802,32 @@ const App = (() => {
           let items = section.items.slice();
           if (_appMode === 'simple') items = items.filter(item => item.badge !== 'advanced');
           if (_appMode === 'pro' && procedureSearch) {
-            items = items.filter(item => (section.title + ' ' + item.label + ' ' + item.desc).toLowerCase().includes(procedureSearch));
+            items = items.filter(item => {
+              const searchText = (section.title + ' ' + item.label + ' ' + item.desc + ' ' +
+                showProcedureLabel(section.title) + ' ' + showProcedureLabel(item.label) + ' ' +
+                showProcedureDescription(item.desc)).toLowerCase();
+              return searchText.includes(procedureSearch);
+            });
           }
           return { title: section.title, items };
         })
         .filter(section => section.items.length);
       if (!sections.length) {
-        domainContent.appendChild(el('div', { class:'formula-empty' }, 'Tidak ada prosedur yang cocok. Coba kata kunci lain atau pilih Semua Prosedur.'));
+        domainContent.appendChild(el('div', { class:'formula-empty' }, isId ? 'Tidak ada prosedur yang cocok. Coba kata kunci lain atau pilih Semua Prosedur.' : 'No procedures match. Try another keyword or choose All Procedures.'));
         return;
       }
       sections.forEach(sec => {
-        domainContent.appendChild(el('div', { class: 'analyze-section-header' }, sec.title));
+        domainContent.appendChild(el('div', { class: 'analyze-section-header' }, showProcedureLabel(sec.title)));
         const grid = el('div', { class: 'analyze-grid' });
         sec.items.forEach(item => {
           const card = el('button', { type: 'button', class: 'analyze-card', onclick: item.fn },
-            el('div', { class: 'analyze-card-title' }, item.label),
-            el('div', { class: 'analyze-card-desc' }, item.desc),
+            el('div', { class: 'analyze-card-title' }, showProcedureLabel(item.label)),
+            el('div', { class: 'analyze-card-desc' }, showProcedureDescription(item.desc)),
             el('div', { class: 'analyze-card-badge',
               style: { background: badgeColor[item.badge] || '#f3f4f6', color: badgeText[item.badge] || '#374151' } },
-              item.badge)
+              isId
+                ? (item.badge === 'beginner' ? 'Dasar' : item.badge === 'intermediate' ? 'Menengah' : 'Lanjutan')
+                : (item.badge === 'beginner' ? 'Beginner' : item.badge === 'intermediate' ? 'Intermediate' : 'Advanced'))
           );
           grid.appendChild(card);
         });
@@ -807,7 +857,9 @@ const App = (() => {
 
     if (_appMode === 'simple') {
       const guideNote = el('div', { class:'simple-mode-footnote' },
-        'Simple menampilkan prosedur inti dan panduan pemilihan metode. Beralih ke Pro untuk membuka seluruh prosedur lanjutan dan pencarian langsung.'
+        isId
+          ? 'Simple menampilkan prosedur inti dan panduan pemilihan metode. Beralih ke Pro untuk membuka seluruh prosedur lanjutan dan pencarian langsung.'
+          : 'Simple shows core procedures and method-selection guidance. Switch to Pro to access the full catalogue and direct search.'
       );
       wrap.append(guideNote);
     }
@@ -821,21 +873,22 @@ const App = (() => {
     const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
     if (!ws) return;
     ws.innerHTML = '';
+    const isId = I18N.getLang() === 'id';
 
     const screen = el('div', { class: 'home-screen home-landing' });
     const inner = el('div', { class: 'home-landing-inner' });
     const intro = el('section', { class: 'home-intro' },
-      el('div', { class: 'home-overline' }, 'STATISTICAL ANALYSIS WORKBENCH'),
-      el('h1', {}, 'Mulai dari data, temukan makna.'),
-      el('p', {}, 'Kelola proyek penelitian, siapkan dataset, lalu pilih metode analisis yang sesuai dengan kebutuhan Anda.')
+      el('div', { class: 'home-overline' }, isId ? 'WORKBENCH ANALISIS STATISTIK' : 'STATISTICAL ANALYSIS WORKBENCH'),
+      el('h1', {}, isId ? 'Mulai dari data, temukan makna.' : 'Start with data. Discover meaning.'),
+      el('p', {}, isId ? 'Kelola proyek penelitian, siapkan dataset, lalu pilih metode analisis yang sesuai dengan kebutuhan Anda.' : 'Manage research projects, prepare datasets, and choose an analysis method that fits your research question.')
     );
     inner.appendChild(intro);
 
-    const actions = el('section', { class: 'home-action-grid', 'aria-label': 'Start a project' });
+    const actions = el('section', { class: 'home-action-grid', 'aria-label': isId ? 'Mulai proyek' : 'Start a project' });
     const actionItems = [
-      { icon: '＋', title: 'Proyek Baru', desc: 'Buat ruang kerja baru untuk penelitian atau pekerjaan analisis.', action: () => Project.newProject(), primary: true },
-      { icon: '▤', title: 'Tambahkan Data', desc: 'Impor data dari CSV atau Excel untuk mulai bekerja.', action: () => openImportFile() },
-      { icon: '↗', title: 'Buka File Proyek', desc: 'Lanjutkan proyek SOCIOSTAT dari file proyek yang tersimpan.', action: () => openProjectImport() }
+      { icon: '＋', title: isId ? 'Proyek Baru' : 'New Project', desc: isId ? 'Buat ruang kerja baru untuk penelitian atau analisis.' : 'Create a new workspace for a research or analysis project.', action: () => Project.newProject(), primary: true },
+      { icon: '▤', title: isId ? 'Tambahkan Data' : 'Add Data', desc: isId ? 'Impor data dari CSV atau Excel untuk mulai bekerja.' : 'Import data from CSV or Excel to get started.', action: () => openImportFile() },
+      { icon: '↗', title: isId ? 'Buka File Proyek' : 'Open Project File', desc: isId ? 'Lanjutkan pekerjaan dari file proyek SOCIOSTAT.' : 'Continue working from a SOCIOSTAT project file.', action: () => openProjectImport() }
     ];
     actionItems.forEach(item => {
       actions.appendChild(el('button', {
@@ -857,23 +910,25 @@ const App = (() => {
     learningSection.appendChild(el('div', { class: 'home-learning-card' },
       el('div', { class: 'home-learning-icon' }, 'ƒx'),
       el('div', { class: 'home-learning-copy' },
-        el('div', { class: 'home-overline' }, 'STATISTICS LEARNING TOOLS'),
-        el('h2', {}, 'Rumus & Kalkulator Statistik'),
-        el('p', {}, 'Pelajari rumus statistika sosial, masukkan angka, lihat langkah perhitungan, dan pahami kapan metode tersebut tepat digunakan.')
+        el('div', { class: 'home-overline' }, isId ? 'PERANGKAT PEMBELAJARAN STATISTIK' : 'STATISTICS LEARNING TOOLS'),
+        el('h2', {}, isId ? 'Rumus & Kalkulator Statistik' : 'Statistics Formula & Calculator'),
+        el('p', {}, isId ? 'Pelajari rumus, masukkan angka langsung pada simbol, lihat langkah perhitungan, dan pahami batas penggunaan metode.' : 'Learn formulas, enter values directly into symbols, see calculation steps, and understand each method’s limitations.')
       ),
-      el('button', { type:'button', class:'home-learning-button', onclick:()=>navigate('formulas') }, 'Buka kalkulator →')
+      el('button', { type:'button', class:'home-learning-button', onclick:()=>navigate('formulas') }, isId ? 'Buka kalkulator →' : 'Open calculator →')
     ));
+    learningSection.appendChild(el('button', { type:'button', class:'home-advisor-link', onclick:()=>ResearchGuide.open() },
+      isId ? '✦ Ceritakan penelitian dan temukan analisis yang sesuai' : '✦ Describe your research and find a suitable analysis'));
 
     const projectSection = el('section', { class: 'home-project-section' });
     projectSection.appendChild(el('div', { class: 'home-section-heading' },
       el('div', {},
-        el('div', { class: 'home-overline' }, 'YOUR WORKSPACE'),
-        el('h2', {}, 'Proyek Terakhir')
+        el('div', { class: 'home-overline' }, isId ? 'RUANG KERJA ANDA' : 'YOUR WORKSPACE'),
+        el('h2', {}, isId ? 'Proyek Terakhir' : 'Recent Projects')
       ),
-      el('button', { type: 'button', class: 'home-secondary-btn', onclick: () => openProjectImport() }, 'Impor file proyek')
+      el('button', { type: 'button', class: 'home-secondary-btn', onclick: () => openProjectImport() }, isId ? 'Impor file proyek' : 'Import project file')
     ));
     const recentArea = el('div', { class: 'home-project-grid', id: 'recent-projects-area' },
-      el('div', { class: 'home-project-loading' }, 'Memuat daftar proyek…')
+      el('div', { class: 'home-project-loading' }, isId ? 'Memuat daftar proyek…' : 'Loading recent projects…')
     );
     projectSection.appendChild(recentArea);
     inner.append(learningSection, projectSection);
@@ -890,8 +945,8 @@ const App = (() => {
       if (!ordered.length) {
         recentArea.appendChild(el('div', { class: 'home-empty-state' },
           el('div', { class: 'home-empty-icon' }, '▱'),
-          el('strong', {}, 'Belum ada proyek tersimpan'),
-          el('p', {}, 'Buat proyek baru atau impor data untuk memulai. Proyek Anda akan muncul di area ini.')
+          el('strong', {}, isId ? 'Belum ada proyek tersimpan' : 'No saved projects yet'),
+          el('p', {}, isId ? 'Buat proyek baru atau impor data untuk memulai. Proyek Anda akan muncul di area ini.' : 'Create a new project or import data to get started. Your projects will appear here.')
         ));
         return;
       }
@@ -903,32 +958,32 @@ const App = (() => {
           el('div', { class: 'home-project-file-icon' }, '▤'),
           el('div', { class: 'home-project-card-title' },
             el('strong', {}, p.name || 'Untitled project'),
-            el('span', {}, (datasets.length || 0) + ' dataset' + (datasets.length === 1 ? '' : 's'))
+            el('span', {}, (datasets.length || 0) + ' ' + (isId ? 'dataset' : 'dataset' + (datasets.length === 1 ? '' : 's')))
           )
         );
         card.appendChild(head);
-        card.appendChild(el('div', { class: 'home-project-meta' }, 'Diperbarui ' + fmtDate(p.updatedAt || p.createdAt)));
+        card.appendChild(el('div', { class: 'home-project-meta' }, (isId ? 'Diperbarui ' : 'Updated ') + fmtDate(p.updatedAt || p.createdAt)));
         const datasetNames = datasets.slice(0, 2).map(ds => ds.name || 'Dataset').join(' · ');
         if (datasetNames) card.appendChild(el('div', { class: 'home-project-datasets' }, datasetNames));
 
         const controls = el('div', { class: 'home-project-actions' },
-          el('button', { type: 'button', class: 'home-open-project', onclick: () => Project.openProject(p.id) }, 'Buka proyek'),
-          el('button', { type: 'button', class: 'home-project-more', title: 'Rename project', onclick: async () => {
-            const nextName = prompt('Nama proyek baru:', p.name || '');
+          el('button', { type: 'button', class: 'home-open-project', onclick: () => Project.openProject(p.id) }, isId ? 'Buka proyek' : 'Open project'),
+          el('button', { type: 'button', class: 'home-project-more', title: isId ? 'Ubah nama proyek' : 'Rename project', onclick: async () => {
+            const nextName = prompt(isId ? 'Nama proyek baru:' : 'New project name:', p.name || '');
             if (nextName && nextName.trim()) {
               await Project.renameProject(p.id, nextName.trim());
               renderHome(ws);
             }
-          }}, 'Ubah nama'),
-          el('button', { type: 'button', class: 'home-project-more', title: 'Duplicate project', onclick: async () => {
+          }}, isId ? 'Ubah nama' : 'Rename'),
+          el('button', { type: 'button', class: 'home-project-more', title: isId ? 'Duplikasi proyek' : 'Duplicate project', onclick: async () => {
             await Project.duplicateProject(p.id);
             renderHome(ws);
-          }}, 'Duplikasi'),
-          el('button', { type: 'button', class: 'home-project-more danger', title: 'Delete project', onclick: async () => {
+          }}, isId ? 'Duplikasi' : 'Duplicate'),
+          el('button', { type: 'button', class: 'home-project-more danger', title: isId ? 'Hapus proyek' : 'Delete project', onclick: async () => {
             if (!confirm(I18N.t('deleteProjectConfirm', p.name))) return;
             await Project.deleteProject(p.id);
             renderHome(ws);
-          }}, 'Hapus')
+          }}, isId ? 'Hapus' : 'Delete')
         );
         card.append(head, controls);
         recentArea.appendChild(card);
@@ -937,8 +992,8 @@ const App = (() => {
       if (!recentArea.isConnected) return;
       recentArea.innerHTML = '';
       recentArea.appendChild(el('div', { class: 'home-empty-state' },
-        el('strong', {}, 'Daftar proyek tidak dapat dimuat'),
-        el('p', {}, error && error.message ? error.message : 'Terjadi kesalahan saat membaca penyimpanan lokal.')
+        el('strong', {}, isId ? 'Daftar proyek tidak dapat dimuat' : 'Could not load projects'),
+        el('p', {}, error && error.message ? error.message : (isId ? 'Terjadi kesalahan saat membaca penyimpanan lokal.' : 'An error occurred while reading local storage.'))
       ));
     });
   }
