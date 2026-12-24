@@ -914,10 +914,21 @@ const App = (() => {
 
     const screen = el('div', { class: 'home-screen home-landing' });
     const inner = el('div', { class: 'home-landing-inner' });
+    const tagline = el('h1', { class: 'home-dynamic-tagline' },
+      isId ? 'Data tertata. Analisis terarah. Temuan bermakna.' : 'Organized data. Focused analysis. Meaningful findings.');
+    if (typeof HomeTagline !== 'undefined') {
+      const savedOutputs = typeof Output !== 'undefined' && Output.getOutputs ? Output.getOutputs() : [];
+      const currentProject = AppState.get('currentProject');
+      const hasPriorAnalysis = savedOutputs.length > 0 ||
+        !!(currentProject && Array.isArray(currentProject.outputs) && currentProject.outputs.length > 0);
+      HomeTagline.mount(tagline, isId, hasPriorAnalysis);
+    }
     const intro = el('section', { class: 'home-intro' },
       el('div', { class: 'home-overline' }, isId ? 'WORKBENCH ANALISIS STATISTIK' : 'STATISTICAL ANALYSIS WORKBENCH'),
-      el('h1', {}, isId ? 'Mulai dari data, temukan makna.' : 'Start with data. Discover meaning.'),
-      el('p', {}, isId ? 'Kelola proyek penelitian, siapkan dataset, lalu pilih metode analisis yang sesuai dengan kebutuhan Anda.' : 'Manage research projects, prepare datasets, and choose an analysis method that fits your research question.')
+      tagline,
+      el('p', {}, isId
+        ? 'Impor dan rapikan dataset, periksa kualitasnya, pilih metode statistik yang sesuai, lalu pahami hasilnya dalam satu ruang kerja.'
+        : 'Import and prepare datasets, check data quality, choose suitable statistical methods, and understand results in one workspace.')
     );
     inner.appendChild(intro);
 
