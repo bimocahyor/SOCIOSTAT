@@ -339,7 +339,7 @@ const ResearchIntelligence = (() => {
             'Interpret the coefficient in the context of the number of ties and sample size.',
             'Tafsirkan koefisien dengan mempertimbangkan banyaknya peringkat yang sama dan ukuran sampel.',
             'openCorrelation',{method:'kendall',variables:[x.name,y.name]});
-          if(ordinal) choose(spearman,[kendall,pearson]);
+          if(ordinal) choose(spearman,[kendall]);
           else if(value.relationshipPattern==='linear') choose(pearson,[spearman]);
           else if(value.relationshipPattern==='monotonic') choose(spearman,[pearson,kendall]);
           else choose(pearson,[spearman,kendall]);

@@ -89,7 +89,7 @@ const ResearchGuide = (() => {
     select.addEventListener('change',()=>{
       setFormPath(key,select.value);
       assessment=null;
-      if(['goal','comparisonDesign','effectAim','causalDesign','manual.outcomeKind'].includes(key))renderDesign();
+      if(['goal','comparisonDesign','effectAim','causalDesign','manual.outcomeKind','manual.predictorKind'].includes(key))renderDesign();
     });
     wrap.appendChild(select);
     parent.appendChild(wrap);

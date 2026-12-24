@@ -124,6 +124,8 @@ assert.ok(pearson.alternatives.some(x=>x.id==='spearman'));
 const spearman=assess({goal:'relationship',relationshipPattern:'monotonic',variables:{x:'age',y:'attitude'}});
 expectPrimary('ordinal relationship',spearman,'spearman');
 assert.ok(spearman.alternatives.some(x=>x.id==='kendall'));
+assert.ok(!spearman.alternatives.some(x=>x.id==='pearson'),
+  'Pearson must not be presented as an automatic alternative when an ordinal variable is selected');
 
 const categorical=assess({goal:'relationship',variables:{x:'gender',y:'region'}});
 expectPrimary('categorical association',categorical,'crosstabs');
