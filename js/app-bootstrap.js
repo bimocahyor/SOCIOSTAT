@@ -705,9 +705,6 @@ const App = (() => {
       { title: 'Probability & Distributions', desc: '', items: [
         { label: 'Probability Calculator', desc: 'Normal distribution: Z-score, probability, critical Z, p-value.', badge: 'beginner', fn: () => ProbabilityCalcUI.open() },
         { label: "Student's t Distribution", desc: 'Critical t, p-value, hypothesis test, reference table, graph.', badge: 'intermediate', fn: () => StudentTUI.open() },
-        { label: 'Chi-Square Distribution', desc: 'Coming soon', badge: 'intermediate', fn: () => notify('Chi-square distribution — coming soon', 'warning', 2000) },
-        { label: 'F Distribution', desc: 'Coming soon', badge: 'intermediate', fn: () => notify('F distribution — coming soon', 'warning', 2000) },
-        { label: 'Binomial / Poisson / Hypergeometric', desc: 'Coming soon', badge: 'intermediate', fn: () => notify('Discrete distributions — coming soon', 'warning', 2000) },
       ]},
     ];
 
