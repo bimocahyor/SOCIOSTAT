@@ -869,6 +869,35 @@ const App = (() => {
     ws.appendChild(wrap);
   }
 
+  function _buildAuthorCredit(isId) {
+    return el('footer', {
+      class: 'home-author-credit',
+      'aria-label': isId ? 'Informasi pembuat SOCIOSTAT' : 'SOCIOSTAT creator information'
+    },
+      el('span', { class: 'home-author-name' },
+        isId ? 'Dibuat oleh Bimo Cahyo Ramadhan' : 'Created by Bimo Cahyo Ramadhan'
+      ),
+      el('nav', {
+        class: 'home-author-links',
+        'aria-label': isId ? 'Tautan kontak pembuat' : 'Creator contact links'
+      },
+        el('a', {
+          href: 'https://www.linkedin.com/in/bicara',
+          target: '_blank',
+          rel: 'noopener noreferrer'
+        }, 'LinkedIn'),
+        el('a', {
+          href: 'https://www.instagram.com/bimocahyor/',
+          target: '_blank',
+          rel: 'noopener noreferrer'
+        }, 'Instagram'),
+        el('a', {
+          href: 'mailto:bimocahyor01@gmail.com'
+        }, 'Email')
+      )
+    );
+  }
+
   function renderHome(container) {
     const ws = container || document.getElementById('workspace-content') || document.getElementById('workspace');
     if (!ws) return;
@@ -931,7 +960,7 @@ const App = (() => {
       el('div', { class: 'home-project-loading' }, isId ? 'Memuat daftar proyek…' : 'Loading recent projects…')
     );
     projectSection.appendChild(recentArea);
-    inner.append(learningSection, projectSection);
+    inner.append(learningSection, projectSection, _buildAuthorCredit(isId));
 
     screen.appendChild(inner);
     ws.appendChild(screen);
