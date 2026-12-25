@@ -34,6 +34,7 @@ index.html
     ├── analysis-dialogs.js
     ├── probability-ui.js
     ├── output-history.js
+    ├── research-report-builder.js
     ├── chart-engine-export.js
     ├── syntax-engine.js
     ├── ai-assistant.js
