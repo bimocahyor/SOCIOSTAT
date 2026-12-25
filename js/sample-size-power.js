@@ -71,7 +71,7 @@ const SampleSizePower=(()=>{
     for(let j=lo;j<=hi;j++){
       const weight=Math.exp(-mean+j*logMean-logGamma(j+1));
       if(weight<1e-16)continue;
-      sum+=weight*Stats.fCdf(x,df1+2*j,df2);total+=weight;
+      sum+=weight*Stats.fCdf(x*df1/(df1+2*j),df1+2*j,df2);total+=weight;
     }
     return total>0?clamp(sum/total,0,1):NaN;
   }
