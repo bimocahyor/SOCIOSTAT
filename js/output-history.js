@@ -978,7 +978,7 @@ const Output = (() => {
   function getOutputs() { return _outputs; }
   function setOutputs(arr) { _outputs=arr||[]; render(); }
 
-  return { init, addResult, render, getOutputs, setOutputs, clearAll, exportXLSX };
+  return { init, addResult, render, renderEntry: renderOutputEntry, getOutputs, setOutputs, clearAll, exportXLSX };
 })();
 
 /* ══════════════════════════════════════════════════════════════════

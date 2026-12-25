@@ -164,6 +164,35 @@ interface DatasetSnapshot {
 }
 ```
 
+## Report Draft
+
+```typescript
+interface ReportDraft {
+  id: string;
+  schemaVersion: 1;
+  title: string;
+  author: string;
+  institution: string;
+  department: string;
+  course: string;
+  reportDate: string;
+  abstract: string;
+  background: string;
+  researchQuestion: string;
+  objectives: string;
+  methodology: string;
+  discussion: string;
+  conclusion: string;
+  limitations: string;
+  references: string;
+  selectedOutputIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+Report drafts are embedded in the project record and travel with project JSON exports. Without an open project, the Report Builder stores drafts in browser local storage for the current origin.
+
 ## Output Document Model
 ```typescript
 interface OutputDocument {

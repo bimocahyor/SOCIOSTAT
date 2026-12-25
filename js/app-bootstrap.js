@@ -16,6 +16,7 @@ const App = (() => {
     { label: 'RESULTS', items: [
       { id: 'output',    label: 'Output',       icon: '📋' },
       { id: 'history',   label: 'History',      icon: '🕐' },
+      { id: 'report-builder', label: 'Report Builder', icon: '📝' },
     ]},
     { label: 'ASSIST', items: [
       { id: 'ai',        label: 'AI Assistant', icon: '🤖' },
@@ -57,6 +58,7 @@ const App = (() => {
       { id: 'history',   icon: '🕐', label: 'History', requiresDataset: true },
       { id: 'syntax',    icon: '📝', label: 'Syntax', requiresDataset: true },
       { id: 'sample-size', icon: '∑', label: I18N.getLang() === 'id' ? 'Ukuran Sampel & Power' : 'Sample Size & Power' },
+      { id: 'report-builder', icon: '📝', label: I18N.getLang() === 'id' ? 'Pembuat Laporan Penelitian' : 'Research Report Builder' },
       { id: 'quality',   icon: '◈',  label: I18N.getLang() === 'id' ? 'Kualitas Data' : 'Data Quality', requiresDataset: true },
       { id: 'ai',        icon: '🤖', label: 'AI Assistant', requiresDataset: true },
       { id: 'settings',  icon: '⚙',  label: 'Settings' },
@@ -224,9 +226,16 @@ const App = (() => {
       onclick: () => navigate('sample-size')
     }, isId ? 'Ukuran Sampel & Power' : 'Sample Size & Power');
 
+    const reportBuilderButton = el('button', {
+      type: 'button',
+      class: 'workflow-tool' + (_currentModule === 'report-builder' ? ' active' : ''),
+      'aria-current': _currentModule === 'report-builder' ? 'page' : null,
+      onclick: () => navigate('report-builder')
+    }, isId ? 'Pembuat Laporan' : 'Report Builder');
+
     ribbon.append(homeButton, stepNav);
     if (hasData) {
-      ribbon.append(tools, formulaButton, sampleSizeButton);
+      ribbon.append(tools, formulaButton, sampleSizeButton, reportBuilderButton);
       const cases = (typeof AnalysisEligibility !== 'undefined')
         ? AnalysisEligibility.getActualCaseCount(ds)
         : ds.cases.length;
@@ -237,7 +246,7 @@ const App = (() => {
       );
       ribbon.append(meta);
     } else {
-      ribbon.append(formulaButton, sampleSizeButton);
+      ribbon.append(formulaButton, sampleSizeButton, reportBuilderButton);
     }
   }
 
@@ -402,6 +411,7 @@ const App = (() => {
       case 'formulas':  FormulaCalculator.render(workspace); break;
       case 'quality':   DataDiagnostics.render(workspace); break;
       case 'sample-size': SampleSizePowerUI.render(workspace); break;
+      case 'report-builder': ReportBuilderUI.render(workspace); break;
     }
     updateStatusBar();
   }

@@ -28,9 +28,12 @@ The root application uses classic scripts loaded in an explicit order so that `i
 - Probability tools, including Normal and Student's t
 - Graph builder and chart export
 - Output history
+- Research Report Builder with project-level drafts, selected analysis outputs, live preview, HTML export, and browser print-to-PDF
 - SOCIOSTAT syntax subset
 - Rule-based AI assistant, with optional user-configured external AI providers
 - English and Indonesian interface strings
+
+The Research Report Builder composes user-written report sections with selected completed analysis outputs. It does not automatically invent research narratives or interpretations; exported reports should be reviewed and completed by the researcher.
 
 Feature availability and statistical coverage vary by procedure. SOCIOSTAT is under active development; outputs should be independently checked before being used as the sole basis for academic or professional decisions.
 
