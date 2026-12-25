@@ -215,9 +215,18 @@ const App = (() => {
       onclick: () => navigate('formulas')
     }, isId ? 'Rumus & Kalkulator' : 'Formula Calculator');
 
+    // This module must remain reachable in the redesigned desktop ribbon:
+    // the legacy sidebar is hidden by navigation-home-upgrade.css.
+    const sampleSizeButton = el('button', {
+      type: 'button',
+      class: 'workflow-tool' + (_currentModule === 'sample-size' ? ' active' : ''),
+      'aria-current': _currentModule === 'sample-size' ? 'page' : null,
+      onclick: () => navigate('sample-size')
+    }, isId ? 'Ukuran Sampel & Power' : 'Sample Size & Power');
+
     ribbon.append(homeButton, stepNav);
     if (hasData) {
-      ribbon.append(tools, formulaButton);
+      ribbon.append(tools, formulaButton, sampleSizeButton);
       const cases = (typeof AnalysisEligibility !== 'undefined')
         ? AnalysisEligibility.getActualCaseCount(ds)
         : ds.cases.length;
@@ -228,7 +237,7 @@ const App = (() => {
       );
       ribbon.append(meta);
     } else {
-      ribbon.append(formulaButton);
+      ribbon.append(formulaButton, sampleSizeButton);
     }
   }
 
