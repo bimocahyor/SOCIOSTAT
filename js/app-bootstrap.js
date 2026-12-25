@@ -998,16 +998,29 @@ const App = (() => {
       inner.insertBefore(recoveryArea, learningSection);
     }).catch(error => console.warn('[SOCIOSTAT] Recovery check failed:', error));
 
-    const learningSection = el('section', { class: 'home-learning-section' });
-    learningSection.appendChild(el('div', { class: 'home-learning-card' },
-      el('div', { class: 'home-learning-icon' }, 'ƒx'),
-      el('div', { class: 'home-learning-copy' },
-        el('div', { class: 'home-overline' }, isId ? 'PERANGKAT PEMBELAJARAN STATISTIK' : 'STATISTICS LEARNING TOOLS'),
-        el('h2', {}, isId ? 'Rumus & Kalkulator Statistik' : 'Statistics Formula & Calculator'),
-        el('p', {}, isId ? 'Pelajari rumus, masukkan angka langsung pada simbol, lihat langkah perhitungan, dan pahami batas penggunaan metode.' : 'Learn formulas, enter values directly into symbols, see calculation steps, and understand each method’s limitations.')
+    const learningSection = el('section', { class: 'home-learning-section', 'aria-label': isId ? 'Perangkat statistik' : 'Statistical tools' });
+    const learningGrid = el('div', { class: 'home-learning-grid' });
+    learningGrid.append(
+      el('article', { class: 'home-learning-card' },
+        el('div', { class: 'home-learning-icon', 'aria-hidden': 'true' }, 'ƒx'),
+        el('div', { class: 'home-learning-copy' },
+          el('div', { class: 'home-overline' }, isId ? 'PERANGKAT PEMBELAJARAN STATISTIK' : 'STATISTICS LEARNING TOOLS'),
+          el('h2', {}, isId ? 'Rumus & Kalkulator Statistik' : 'Statistics Formula & Calculator'),
+          el('p', {}, isId ? 'Pelajari rumus, masukkan angka langsung pada simbol, lihat langkah perhitungan, dan pahami batas penggunaan metode.' : 'Learn formulas, enter values directly into symbols, see calculation steps, and understand each method’s limitations.')
+        ),
+        el('button', { type:'button', class:'home-learning-button', onclick:()=>navigate('formulas') }, isId ? 'Buka kalkulator →' : 'Open calculator →')
       ),
-      el('button', { type:'button', class:'home-learning-button', onclick:()=>navigate('formulas') }, isId ? 'Buka kalkulator →' : 'Open calculator →')
-    ));
+      el('article', { class: 'home-learning-card' },
+        el('div', { class: 'home-learning-icon home-sample-size-icon', 'aria-hidden': 'true' }, '∑'),
+        el('div', { class: 'home-learning-copy' },
+          el('div', { class: 'home-overline' }, isId ? 'PERENCANAAN UKURAN SAMPEL' : 'RESEARCH SAMPLE PLANNING'),
+          el('h2', {}, 'Sample Size & Power'),
+          el('p', {}, isId ? 'Rencanakan jumlah sampel, tentukan target statistical power, dan perkirakan kebutuhan responden.' : 'Plan the required sample size, set a target statistical power, and estimate recruitment needs.')
+        ),
+        el('button', { type:'button', class:'home-learning-button home-sample-size-button', onclick:()=>navigate('sample-size') }, isId ? 'Buka perencanaan →' : 'Open sample planner →')
+      )
+    );
+    learningSection.appendChild(learningGrid);
     learningSection.appendChild(el('button', { type:'button', class:'home-advisor-link', onclick:()=>ResearchGuide.open() },
       isId ? '✦ Ceritakan penelitian dan temukan analisis yang sesuai' : '✦ Describe your research and find a suitable analysis'));
 
