@@ -5,6 +5,26 @@ const SampleSizePowerUI=(()=>{
     attritionPct:"0",sampleSizePerGroup:"64",d:".5",rho:".3",p0Pct:"50",p1Pct:"65",p2Pct:"65",f:".25",groups:"3",f2:".15",predictors:"5"};
   const number=value=>Number(value).toLocaleString(I18N.getLang()==="id"?"id-ID":"en-US",{maximumFractionDigits:0});
   const pct=value=>(Number(value)*100).toLocaleString(I18N.getLang()==="id"?"id-ID":"en-US",{minimumFractionDigits:1,maximumFractionDigits:2})+"%";
+  const NOTE_TRANSLATIONS={
+    "Power is conditional on the entered effect size, alpha, alternative, and design; it is not a guarantee of statistical significance.":"Power bergantung pada besar efek, alpha, hipotesis alternatif, dan rancangan yang dimasukkan; hasilnya bukan jaminan signifikansi statistik.",
+    "No finite-population correction, clustering/design-effect adjustment, unequal allocation, multiple-testing correction, covariate adjustment, or complex-survey design is applied.":"Perhitungan tidak menerapkan koreksi populasi terbatas, penyesuaian klaster/design effect, alokasi tidak seimbang, koreksi pengujian berganda, penyesuaian kovariat, atau rancangan survei kompleks.",
+    "Cohen's d = (population mean - null reference mean) / planning standard deviation.":"Cohen's d = (rata-rata populasi - rata-rata acuan hipotesis nol) / simpangan baku perencanaan.",
+    "Paired design uses Cohen's dz = mean paired difference / SD of paired differences.":"Rancangan berpasangan menggunakan Cohen's dz = rata-rata selisih berpasangan / simpangan baku selisih berpasangan.",
+    "Assumes two independent groups with equal sample sizes and a pooled-variance t test. Cohen's d = (Group 1 mean - Group 2 mean) / common planning SD.":"Mengasumsikan dua kelompok independen dengan ukuran sama dan uji t varians gabungan. Cohen's d = (rata-rata Kelompok 1 - rata-rata Kelompok 2) / simpangan baku perencanaan bersama.",
+    "Uses Fisher's z approximation for Pearson correlation; this does not calculate power for Spearman or Kendall correlation.":"Menggunakan pendekatan Fisher z untuk korelasi Pearson; perhitungan ini tidak berlaku untuk korelasi Spearman atau Kendall.",
+    "Uses a normal approximation for a one-sample proportion test without continuity correction.":"Menggunakan pendekatan normal untuk uji satu proporsi tanpa koreksi kontinuitas.",
+    "Assumes two independent groups with equal sample sizes and a normal approximation without continuity correction.":"Mengasumsikan dua kelompok independen dengan ukuran sama dan pendekatan normal tanpa koreksi kontinuitas.",
+    "Assumes a fixed-effects one-way ANOVA with balanced independent groups. Cohen's f = SD of group means / within-group SD.":"Mengasumsikan ANOVA satu arah fixed-effects dengan kelompok independen dan seimbang. Cohen's f = simpangan baku rata-rata kelompok / simpangan baku dalam kelompok.",
+    "Tests the overall multiple-regression model against R-squared = 0. Cohen's f-squared = R-squared / (1 - R-squared); this is not a power calculation for an individual coefficient or an incremental R-squared test.":"Menguji model regresi berganda secara keseluruhan terhadap R-squared = 0. Cohen's f-squared = R-squared / (1 - R-squared); ini bukan perhitungan power untuk koefisien individual atau pengujian kenaikan R-squared.",
+    "The one-sided alternative is defined before observing the data and is compared as Group 1 / expected value relative to Group 2 / reference.":"Hipotesis satu arah ditetapkan sebelum data diamati dan membandingkan Kelompok 1/nilai perkiraan terhadap Kelompok 2/nilai acuan."
+  };
+  const methodLabel=method=>I18N.getLang()==="id"?({
+    "Noncentral Student's t distribution (numerical integration)":"Distribusi t non-sentral (integrasi numerik)",
+    "Noncentral F distribution (Poisson mixture)":"Distribusi F non-sentral (campuran Poisson)",
+    "Fisher z approximation":"Pendekatan Fisher z",
+    "Normal approximation":"Pendekatan normal"
+  }[method]||method):method;
+  const noteLabel=note=>I18N.getLang()==="id"?(NOTE_TRANSLATIONS[note]||note):note;
 
   function render(container){
     if(!container)return;
@@ -24,11 +44,13 @@ const SampleSizePowerUI=(()=>{
       el("p",{},t("Power depends on the expected effect, significance level, alternative, and design. Prefer effect estimates from relevant prior research or a pilot study.",
         "Power bergantung pada besar efek, taraf signifikansi, hipotesis alternatif, dan rancangan. Utamakan estimasi efek dari penelitian terdahulu yang relevan atau studi pendahuluan.")),
       el("p",{},t("80% is a common planning convention, not a universal rule. A larger sample cannot repair biased sampling, poor measurement, confounding, or an unsuitable design.",
-        "80% merupakan acuan perencanaan yang umum, bukan aturan universal. Sampel lebih besar tidak memperbaiki pemilihan sampel yang bias, pengukuran buruk, perancu, atau rancangan yang tidak tepat."))));
+        "80% merupakan acuan perencanaan yang umum, bukan aturan universal. Sampel lebih besar tidak memperbaiki pemilihan sampel yang bias, pengukuran buruk, perancu, atau rancangan yang tidak tepat.")),
+      el("p",{},t("Power for a fixed sample is best treated as sensitivity analysis using an independently justified effect size. Power calculated from the observed effect after a test is generally not an informative substitute for effect sizes, confidence intervals, or an a-priori plan.",
+        "Power untuk sampel tetap sebaiknya diperlakukan sebagai analisis sensitivitas dengan besar efek yang memiliki dasar independen. Power yang dihitung dari efek teramati setelah pengujian umumnya tidak menggantikan pelaporan ukuran efek, interval kepercayaan, atau perencanaan a priori."))));
     container.appendChild(page);
 
     const modeA=el("button",{type:"button",class:"ssp-mode-btn",onclick:()=>setMode("sample_size")},t("A priori · Sample size","A priori · Ukuran sampel"));
-    const modeP=el("button",{type:"button",class:"ssp-mode-btn",onclick:()=>setMode("power")},t("Post-hoc · Power","Post-hoc · Power"));
+    const modeP=el("button",{type:"button",class:"ssp-mode-btn",onclick:()=>setMode("power")},t("Fixed n · Estimate power","N tetap · Estimasi power"));
     const modes=el("div",{class:"ssp-mode-switch",role:"group","aria-label":t("Calculation mode","Mode perhitungan")},modeA,modeP);
     const testLabel=el("label",{class:"ssp-field"},el("span",{class:"ssp-field-label"},t("Test family","Jenis pengujian")));
     const testSelect=el("select",{class:"ssp-select",onchange:e=>{state.testType=e.target.value;renderFields();clearResult();}});
@@ -185,9 +207,9 @@ const SampleSizePowerUI=(()=>{
           :t("Estimated power is "+pct(result.achievedPower)+". Compare it with the target specified in the study protocol; it is not the probability that the research hypothesis is true.",
             "Estimasi power adalah "+pct(result.achievedPower)+". Bandingkan dengan target dalam protokol penelitian; angka ini bukan peluang bahwa hipotesis penelitian benar."))));
       resultCard.appendChild(el("div",{class:"ssp-subheading"},
-        el("h3",{},t("Method and assumptions","Metode dan asumsi")),el("span",{},result.method)));
+        el("h3",{},t("Method and assumptions","Metode dan asumsi")),el("span",{},methodLabel(result.method))));
       const notes=el("ul",{class:"ssp-notes"});
-      result.notes.forEach(note=>notes.appendChild(el("li",{},note)));
+      result.notes.forEach(note=>notes.appendChild(el("li",{},noteLabel(note))));
       resultCard.appendChild(notes);
     }
     function reset(){
