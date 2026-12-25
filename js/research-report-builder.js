@@ -313,7 +313,7 @@ const ReportBuilderUI = (() => {
     });
     _drafts.push(draft);
     _draftId = draft.id;
-    _persistDrafts(false);
+    _persistDrafts(true);
   }
 
   function _loadDrafts() {
@@ -653,8 +653,6 @@ const ReportBuilderUI = (() => {
     if (!_container) return;
     const isId = _isId();
     _container.innerHTML = '';
-    _container.className = 'workspace-content report-builder-workspace';
-
     const heading = el('header', { class: 'report-builder-heading' },
       el('div', { class: 'report-builder-kicker' }, isId ? 'PERANGKAT PENULISAN PENELITIAN' : 'RESEARCH WRITING TOOL'),
       el('h1', {}, isId ? 'Research Report Builder' : 'Research Report Builder'),
@@ -690,8 +688,11 @@ const ReportBuilderUI = (() => {
   }
 
   function render(container) {
-    _container = container || document.getElementById('workspace-content');
-    if (!_container) return;
+    const host = container || document.getElementById('workspace-content');
+    if (!host) return;
+    host.innerHTML = '';
+    _container = el('div', { class: 'report-builder-workspace' });
+    host.appendChild(_container);
     _loadDrafts();
     _build();
   }
