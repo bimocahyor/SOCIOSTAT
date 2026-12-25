@@ -14,7 +14,8 @@ index.html
 │   ├── components.css
 │   ├── data-editor.css
 │   ├── dialogs.css
-│   └── responsive.css
+│   ├── responsive.css
+│   └── research-report-builder.css
 └── js/
     ├── core-utils.js
     ├── app-state.js
@@ -100,6 +101,7 @@ The current published calculations live in `js/statistics-core.js` and `js/stati
 - Type conversion and data-quality helpers inspect stored values and metadata.
 - Analysis procedures resolve values according to variable metadata, missing-value rules, and active filters.
 - IndexedDB persists projects and datasets for the current browser origin.
+- Research report drafts are stored inside the project record; drafts created without an open project use browser local storage.
 
 Local browser storage is not a shared cloud database. Clearing browser data or changing device/origin can make locally stored projects unavailable unless they were exported.
 
