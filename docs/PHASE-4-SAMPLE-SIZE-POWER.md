@@ -17,7 +17,7 @@ This browser-first module supports a-priori sample-size planning and post-hoc po
 
 A priori planning finds the smallest integer sample size whose estimated power meets the selected target. Mean tests use a noncentral-t CDF evaluated by numerical integration. ANOVA and the overall multiple-regression model use a noncentral-F Poisson mixture. Correlation and proportion tests use Fisher-z or normal approximations. The selected integer sample size is rechecked against the power function.
 
-Post-hoc mode estimates achieved power from the supplied analysed sample size and effect assumption. It is not a substitute for reporting effect estimates and confidence intervals.
+Fixed-sample mode estimates power from the supplied analysed sample size and effect assumption. Treat this as sensitivity analysis using an effect size justified independently of the current sample. Power calculated from the observed effect after a test is generally not an informative substitute for effect sizes, confidence intervals, or an a-priori sample-size plan.
 
 Expected attrition inflates only the recruitment target using the ceiling of analysed n divided by one minus the attrition rate. It does not alter the analytical n required by the selected test.
 
