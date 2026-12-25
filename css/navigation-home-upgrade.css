@@ -664,3 +664,35 @@ body.home-mode .workspace-content { flex:1 1 auto; height:100% !important; min-h
   .home-dynamic-tagline { transition:none; }
   .home-dynamic-tagline.home-tagline-switching { opacity:1; transform:none; filter:none; }
 }
+
+/* Homepage tool cards — keep learning and research planning as equal entry points. */
+.home-learning-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+}
+.home-learning-grid > .home-learning-card {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 154px;
+  height: 100%;
+}
+.home-learning-grid .home-learning-copy { flex: 1 1 auto; }
+.home-sample-size-icon {
+  color: #287b82;
+  background: #eaf4f4;
+}
+.home-sample-size-button {
+  color: #276d75;
+  background: #eef8f8;
+  border-color: #d8ecec;
+}
+.home-sample-size-button:hover { background: #e3f2f2; }
+@media (max-width: 760px) {
+  .home-learning-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .home-learning-grid { gap: 10px; }
+  .home-learning-grid > .home-learning-card { min-height: 0; height: auto; }
+}
