@@ -1,0 +1,40 @@
+/* SOCIOSTAT — Sample Size & Statistical Power */
+.ssp-page{width:min(1180px,100%);height:100%;overflow:auto;margin:0 auto;padding:24px 20px 36px;display:grid;align-content:start;gap:17px;color:var(--text)}
+.ssp-header{display:grid;gap:5px}.ssp-kicker{color:var(--accent);font-size:9px;font-weight:850;letter-spacing:1.25px}
+.ssp-header h1{color:#1e2c42;font-size:clamp(21px,3vw,27px);line-height:1.2;letter-spacing:-.55px}
+.ssp-header p{max-width:760px;color:var(--text-muted);font-size:11px;line-height:1.65}
+.ssp-layout{display:grid;grid-template-columns:minmax(310px,.9fr) minmax(0,1.1fr);align-items:start;gap:14px}
+.ssp-card{min-width:0;padding:17px;border:1px solid var(--border-solid);border-radius:var(--radius-lg);background:var(--bg-white);box-shadow:var(--shadow-xs)}
+.ssp-form-card{display:grid;gap:14px}.ssp-card-heading{display:grid;gap:3px}
+.ssp-card-heading h2,.ssp-result-header h2{color:#293b55;font-size:14px;font-weight:850}
+.ssp-card-heading p,.ssp-result-header p{color:var(--text-muted);font-size:9px;line-height:1.55}
+.ssp-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;border:1px solid #e4e9f1;border-radius:8px;background:#f6f8fb}
+.ssp-mode-btn{min-height:36px;padding:6px 8px;border:1px solid transparent;border-radius:6px;color:#77849a;background:transparent;font:inherit;font-size:9px;font-weight:800;cursor:pointer}
+.ssp-mode-btn.active{border-color:#d5ddf7;color:#3555bb;background:#fff;box-shadow:0 1px 3px rgba(35,55,95,.08)}
+.ssp-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ssp-common-fields{padding-top:12px;border-top:1px solid #edf0f4}
+.ssp-field{display:grid;align-content:start;gap:5px;min-width:0}.ssp-field-label{color:#56647a;font-size:9px;font-weight:800;line-height:1.4}
+.ssp-input,.ssp-select{width:100%;min-width:0;min-height:36px;padding:0 9px;border:1px solid #dce3ec;border-radius:6px;outline:none;color:#26364e;background:#fff;font:inherit;font-size:11px}
+.ssp-input:focus,.ssp-select:focus{border-color:#8da0e8;box-shadow:0 0 0 3px rgba(81,108,219,.10)}
+.ssp-field-help{color:#909bad;font-size:8px;line-height:1.45}.ssp-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:2px}
+.ssp-calculate-btn,.ssp-reset-btn{min-height:37px;padding:0 15px;border-radius:6px;font:inherit;font-size:10px;font-weight:850;cursor:pointer}
+.ssp-calculate-btn{border:1px solid #3157bd;color:#fff;background:#3157bd}.ssp-calculate-btn:hover{background:#284ba8}
+.ssp-reset-btn{border:1px solid #dce3ec;color:#68768c;background:#fff}.ssp-reset-btn:hover{background:#f7f9fc}
+.ssp-results-card{display:grid;align-content:start;gap:13px;min-height:350px}.ssp-empty{min-height:310px;display:grid;align-content:center;justify-items:center;gap:9px;padding:24px;text-align:center}
+.ssp-empty-icon{display:grid;place-items:center;width:48px;height:48px;border:1px solid #e0e7f3;border-radius:14px;color:#6378c2;background:#f6f8ff;font-size:25px;font-weight:700}
+.ssp-empty h2{color:#384a64;font-size:13px}.ssp-empty p{max-width:280px;color:#8995a7;font-size:9px;line-height:1.6}
+.ssp-result-header{display:grid;gap:4px}.ssp-result-kicker{color:#7384a5;font-size:8px;font-weight:850;letter-spacing:1px}
+.ssp-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ssp-metric{display:grid;align-content:start;gap:5px;min-width:0;padding:11px;border:1px solid #e5eaf1;border-radius:7px;background:#fbfcfe}
+.ssp-metric-featured{border-color:#d6def5;background:#f7f8ff}.ssp-metric-label{color:#718097;font-size:8px;font-weight:800;line-height:1.4}
+.ssp-metric-value{color:#2e4265;font-size:23px;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ssp-metric-featured .ssp-metric-value{color:#3455b8}.ssp-metric-detail{color:#929daf;font-size:8px;line-height:1.4}
+.ssp-interpretation{display:grid;gap:4px;padding:11px 12px;border:1px solid #e2e8f1;border-left:3px solid #6b82cf;border-radius:6px;background:#fbfcff}
+.ssp-interpretation strong{color:#4b5f91;font-size:9px}.ssp-interpretation p{color:#78859b;font-size:9px;line-height:1.6}
+.ssp-subheading{display:grid;gap:3px;padding-top:2px}.ssp-subheading h3{color:#42536e;font-size:10px}
+.ssp-subheading span{color:#8a96a8;font-size:8px;line-height:1.45}.ssp-notes{display:grid;gap:6px;padding-left:16px;color:#7d899d;font-size:8px;line-height:1.55}
+.ssp-error{padding:13px;border:1px solid #f0d5d3;border-radius:7px;color:#a34d4a;background:#fff9f8;font-size:9px;line-height:1.6}
+.ssp-error strong{font-size:10px}.ssp-error ul{padding:7px 0 0 16px}
+.ssp-assumptions{display:grid;gap:5px;max-width:920px;padding:13px 15px;border:1px solid #e6eaf0;border-radius:8px;background:#fafbfd}
+.ssp-assumptions h2{color:#526078;font-size:10px}.ssp-assumptions p{color:#8591a3;font-size:8px;line-height:1.6}
+@media(max-width:900px){.ssp-layout{grid-template-columns:1fr}.ssp-page{padding:18px 14px 28px}}
+@media(max-width:560px){.ssp-field-grid,.ssp-metrics{grid-template-columns:1fr}.ssp-card{padding:13px}.ssp-actions{display:grid;grid-template-columns:1fr 1fr}.ssp-calculate-btn,.ssp-reset-btn{padding:0 8px}.ssp-mode-btn{font-size:8px}}

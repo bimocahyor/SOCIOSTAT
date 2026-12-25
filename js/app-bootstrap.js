@@ -20,6 +20,7 @@ const App = (() => {
     { label: 'ASSIST', items: [
       { id: 'ai',        label: 'AI Assistant', icon: '🤖' },
       { id: 'syntax',    label: 'Syntax',       icon: '📝' },
+      { id: 'sample-size', label: 'Sample Size & Power', icon: '∑' },
     ]},
     { label: 'SYSTEM', items: [
       { id: 'help',      label: 'Help',         icon: '❓' },
@@ -55,6 +56,7 @@ const App = (() => {
       { id: 'output',    icon: '📋', label: 'Output', requiresDataset: true },
       { id: 'history',   icon: '🕐', label: 'History', requiresDataset: true },
       { id: 'syntax',    icon: '📝', label: 'Syntax', requiresDataset: true },
+      { id: 'sample-size', icon: '∑', label: I18N.getLang() === 'id' ? 'Ukuran Sampel & Power' : 'Sample Size & Power' },
       { id: 'quality',   icon: '◈',  label: I18N.getLang() === 'id' ? 'Kualitas Data' : 'Data Quality', requiresDataset: true },
       { id: 'ai',        icon: '🤖', label: 'AI Assistant', requiresDataset: true },
       { id: 'settings',  icon: '⚙',  label: 'Settings' },
@@ -390,6 +392,7 @@ const App = (() => {
       case 'help':      renderHelpModule(workspace); break;
       case 'formulas':  FormulaCalculator.render(workspace); break;
       case 'quality':   DataDiagnostics.render(workspace); break;
+      case 'sample-size': SampleSizePowerUI.render(workspace); break;
     }
     updateStatusBar();
   }

@@ -24,6 +24,7 @@ The root application uses classic scripts loaded in an explicit order so that `i
 - Data type conversion and data-quality checks
 - Data transformation
 - Descriptive and inferential statistical procedures
+- A-priori sample-size planning and fixed-sample sensitivity/power estimation for common t tests, Pearson correlation, proportions, one-way ANOVA, and overall multiple-regression models
 - Probability tools, including Normal and Student's t
 - Graph builder and chart export
 - Output history
