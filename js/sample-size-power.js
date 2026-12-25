@@ -159,8 +159,8 @@ const SampleSizePower=(()=>{
     const errors=[],type=input.testType||"one_sample_mean",mode=input.mode||"sample_size";
     if(!TESTS.some(x=>x.value===type))errors.push("Choose a supported test family.");
     if(!["sample_size","power"].includes(mode))errors.push("Choose sample-size or power mode.");
-    const alpha=Number(input.alpha==null?.05:input.alpha);
-    const target=Number(input.targetPower==null?.8:input.targetPower);
+    const alpha=Number(input.alpha == null ? 0.05 : input.alpha);
+    const target=Number(input.targetPower == null ? 0.8 : input.targetPower);
     const alternative=["two","greater","less"].includes(input.alternative)?input.alternative:"two";
     const attrition=Number(input.attritionRate==null?0:input.attritionRate);
     if(!(alpha>0&&alpha<.5))errors.push("Alpha must be greater than 0 and less than 0.50.");
