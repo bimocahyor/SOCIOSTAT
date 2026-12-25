@@ -26,6 +26,8 @@ close(engine.normalQuantile(.975),1.959963986,.00001,'normal quantile .975');
 close(engine.normalQuantile(.8),.841621234,.00001,'normal quantile .80');
 close(engine.noncentralTCdf(0,10,0),.5,1e-8,'central t symmetry');
 close(engine.noncentralTCdf(1.812461,10,0),.95,.0002,'central t CDF');
+close(engine.noncentralFCdf(3.0872958927,2,100,0),.95,.00001,'central F limit');
+assert.ok(engine.noncentralFCdf(3.0872958927,2,100,8)<.95,'noncentral F CDF should decrease as noncentrality moves the distribution right');
 const one=engine.calculate({mode:'sample_size',testType:'one_sample_mean',alpha:.05,targetPower:.8,alternative:'two',d:.5});
 assert.equal(one.ok,true);assert.ok(one.sampleSizePerGroup>=33&&one.sampleSizePerGroup<=35,'one-sample t d=.5 should need about 34 cases');
 assert.ok(one.achievedPower>=.8);assert.equal(one.isMinimum,true);
