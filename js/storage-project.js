@@ -180,6 +180,7 @@ const Project = (() => {
       activeDatasetId: null,
       outputs: [],
       history: [],
+      reportDrafts: [],
       syntaxHistory: [],
       aiConversations: []
     };
