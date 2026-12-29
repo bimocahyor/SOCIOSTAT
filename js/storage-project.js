@@ -316,6 +316,8 @@ const Project = (() => {
       AppState.set('currentProject', p);
       DB.saveProject(p);
     } else {
+      proj.datasets = Array.isArray(proj.datasets) ? proj.datasets : [];
+      if (!Array.isArray(proj.reportDrafts)) proj.reportDrafts = [];
       const idx = proj.datasets.findIndex(d => d.id === dataset.id);
       if (idx >= 0) proj.datasets[idx] = dataset; else proj.datasets.push(dataset);
       proj.activeDatasetId = dataset.id;
