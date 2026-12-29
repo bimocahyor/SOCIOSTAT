@@ -85,6 +85,7 @@ assert.ok(csv.split('\r\n').length > first.cases.length, 'CSV should include one
 assert.throws(() => Library.createDataset('not-a-real-example'), /Unknown example dataset/);
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app-bootstrap.js'), 'utf8');
+const library = fs.readFileSync(path.join(__dirname, '..', 'js', 'data-library.js'), 'utf8');
 const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const palette = fs.readFileSync(path.join(__dirname, '..', 'js', 'ui-helpers.js'), 'utf8');
 const storage = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage-project.js'), 'utf8');
@@ -95,7 +96,8 @@ assert.match(app, /case 'data-library': DataLibraryUI\.render\(workspace\)/);
 assert.match(app, /navigate\('data-library'\)/);
 assert.match(app, /DataLibraryCore\.prepareDatasetForProject\(project, currentDataset, dataset\)/);
 assert.match(app, /Project\.loadDatasetIntoApp\(dataset\)/);
-assert.match(app, /Dataset aktif Anda tidak akan dihapus/);
+assert.match(library, /Dataset aktif Anda tidak akan dihapus/);
+assert.match(library, /prepareDatasetForProject/);
 assert.match(palette, /App\.navigate\('data-library'\)/);
 assert.match(index, /data-library\.css/);
 assert.match(index, /data-library\.js/);
