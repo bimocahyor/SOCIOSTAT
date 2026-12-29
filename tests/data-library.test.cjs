@@ -53,6 +53,30 @@ assert.deepEqual(
   'example values should be reproducible across sessions and copies'
 );
 
+const activeDataset = {
+  id:'active-dataset',
+  name:'Existing Survey',
+  cases:[{ respondent:7, preserved_value:99 }],
+  variables:[{ name:'respondent' },{ name:'preserved_value' }]
+};
+const targetName = Library.createDataset('student-media-stigma').name;
+const project = {
+  datasets:[
+    { id:'active-dataset', name:'Old saved copy', cases:[{ preserved_value:1 }] },
+    { id:'other-dataset', name:targetName }
+  ]
+};
+const candidate = Library.createDataset('student-media-stigma');
+Library.prepareDatasetForProject(project, activeDataset, candidate);
+assert.notStrictEqual(project.datasets[0], activeDataset, 'active data should be copied into the project');
+assert.equal(project.datasets[0].cases[0].preserved_value, 99, 'unsaved active values must be preserved before switching');
+assert.equal(candidate.name, targetName + ' (2)', 'duplicate dataset names should receive a safe suffix');
+assert.equal(project.datasets.length, 2, 'preparation must not insert the new dataset twice; the project loader does that');
+
+const untouched = Library.createDataset('community-participation');
+assert.strictEqual(Library.prepareDatasetForProject(null, null, untouched), untouched,
+  'loading without an existing project should leave project creation to the standard project loader');
+
 const csv = Library.toCSV(first);
 assert.ok(csv.charCodeAt(0) === 0xFEFF, 'CSV should include a UTF-8 BOM');
 assert.match(csv, /ID Responden/);
