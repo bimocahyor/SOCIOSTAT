@@ -311,7 +311,7 @@ const Project = (() => {
         id: uuid(), name: dataset.name || 'Untitled Project',
         description: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
         datasets: [dataset], activeDatasetId: dataset.id,
-        outputs: [], history: [], syntaxHistory: [], aiConversations: []
+        outputs: [], history: [], reportDrafts: [], syntaxHistory: [], aiConversations: []
       };
       AppState.set('currentProject', p);
       DB.saveProject(p);
