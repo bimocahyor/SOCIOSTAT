@@ -94,10 +94,11 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'data-library.css'
 assert.match(app, /id: 'data-library'/);
 assert.match(app, /case 'data-library': DataLibraryUI\.render\(workspace\)/);
 assert.match(app, /navigate\('data-library'\)/);
-assert.match(app, /DataLibraryCore\.prepareDatasetForProject\(project, currentDataset, dataset\)/);
+
 assert.match(app, /Project\.loadDatasetIntoApp\(dataset\)/);
 assert.match(library, /Dataset aktif Anda tidak akan dihapus/);
-assert.match(library, /prepareDatasetForProject/);
+assert.match(library, /DataLibraryCore\.prepareDatasetForProject\(project, currentDataset, dataset\)/);
+assert.match(library, /Project\.loadDatasetIntoApp\(dataset\)/);
 assert.match(palette, /App\.navigate\('data-library'\)/);
 assert.match(index, /data-library\.css/);
 assert.match(index, /data-library\.js/);
