@@ -362,6 +362,24 @@ const DataLibraryCore = (() => {
     return { valid:errors.length === 0, errors:errors.slice(0,20), cases:cases.length, variables:variables.length };
   }
 
+  function prepareDatasetForProject(project, currentDataset, newDataset) {
+    if (!project || !newDataset) return newDataset;
+    project.datasets = Array.isArray(project.datasets) ? project.datasets : [];
+    if (currentDataset) {
+      const existingIndex = project.datasets.findIndex(item => item.id === currentDataset.id);
+      const preserved = JSON.parse(JSON.stringify(currentDataset));
+      if (existingIndex >= 0) project.datasets[existingIndex] = preserved;
+      else project.datasets.push(preserved);
+    }
+    const baseName = newDataset.name;
+    if (project.datasets.some(item => item.name === baseName)) {
+      let suffix = 2;
+      while (project.datasets.some(item => item.name === baseName + ' (' + suffix + ')')) suffix++;
+      newDataset.name = baseName + ' (' + suffix + ')';
+    }
+    return newDataset;
+  }
+
   function toCSV(dataset) {
     const variables = dataset.variables || [];
     const rows = dataset.cases || [];
@@ -374,7 +392,7 @@ const DataLibraryCore = (() => {
     return '\uFEFF' + lines.join('\r\n');
   }
 
-  return { VERSION, getCatalog, getExample, createDataset, validateDataset, toCSV };
+  return { VERSION, getCatalog, getExample, createDataset, validateDataset, prepareDatasetForProject, toCSV };
 })();
 
 const DataLibraryUI = (() => {
@@ -611,19 +629,7 @@ const DataLibraryUI = (() => {
     ))) return;
 
     const dataset = DataLibraryCore.createDataset(id);
-    if (project && currentDataset) {
-      project.datasets = Array.isArray(project.datasets) ? project.datasets : [];
-      const index = project.datasets.findIndex(item => item.id === currentDataset.id);
-      const preserved = JSON.parse(JSON.stringify(currentDataset));
-      if (index >= 0) project.datasets[index] = preserved;
-      else project.datasets.push(preserved);
-    }
-    if (project && project.datasets.some(item => item.name === dataset.name)) {
-      const base = dataset.name;
-      let suffix = 2;
-      while (project.datasets.some(item => item.name === base + ' (' + suffix + ')')) suffix++;
-      dataset.name = base + ' (' + suffix + ')';
-    }
+    DataLibraryCore.prepareDatasetForProject(project, currentDataset, dataset);
     Project.loadDatasetIntoApp(dataset);
     notify(t(
       'Dataset contoh ditambahkan. Data sebelumnya tetap tersimpan dalam proyek.',
