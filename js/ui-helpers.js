@@ -46,6 +46,7 @@ const CommandPalette = (() => {
     { group: 'Navigate', label: 'Analyze', icon: '📊', action: () => App.navigate('analyze') },
     { group: 'Navigate', label: 'Output', icon: '📋', action: () => App.navigate('output') },
     { group: 'Navigate', label: 'Research Report Builder', icon: '📝', action: () => App.navigate('report-builder') },
+    { group: 'Navigate', label: 'Data Library & Research Examples', icon: '▤', action: () => App.navigate('data-library') },
     { group: 'Navigate', label: 'Graphs', icon: '📈', action: () => App.navigate('graphs') },
     { group: 'Navigate', label: 'Syntax Editor', icon: '📝', action: () => App.navigate('syntax') },
     { group: 'Navigate', label: 'AI Assistant', icon: '🤖', action: () => App.navigate('ai') },
