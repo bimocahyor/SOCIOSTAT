@@ -29,9 +29,12 @@ The root application uses classic scripts loaded in an explicit order so that `i
 - Graph builder and chart export
 - Output history
 - Research Report Builder with project-level drafts, selected analysis outputs, live preview, HTML export, and browser print-to-PDF
+- Data Library & Research Examples with curated synthetic datasets, variable dictionaries, research questions, preview, and CSV download
 - SOCIOSTAT syntax subset
 - Rule-based AI assistant, with optional user-configured external AI providers
 - English and Indonesian interface strings
+
+The Data Library contains deterministic synthetic examples for teaching and feature testing. It does not contain real respondent records and must not be cited as empirical research data.
 
 The Research Report Builder composes user-written report sections with selected completed analysis outputs. It does not automatically invent research narratives or interpretations; exported reports should be reviewed and completed by the researcher.
 

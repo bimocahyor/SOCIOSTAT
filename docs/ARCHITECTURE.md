@@ -35,6 +35,7 @@ index.html
     ├── probability-ui.js
     ├── output-history.js
     ├── research-report-builder.js
+    ├── data-library.js
     ├── chart-engine-export.js
     ├── syntax-engine.js
     ├── ai-assistant.js
@@ -56,7 +57,8 @@ index.html
    │
    └── JavaScript: utilities → state/storage → statistics
                     → dataset/data tools → analysis UI
-                    → charts/output/syntax/AI → bootstrap
+                    → charts/output/syntax/AI → Data Library
+                    → bootstrap
                                       │
                                       ▼
                               Browser application

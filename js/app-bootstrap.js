@@ -9,6 +9,7 @@ const App = (() => {
     { label: 'WORKSPACE', items: [
       { id: 'home',      label: 'Home',         icon: '⌂' },
       { id: 'data',      label: 'Data',         icon: '⊞' },
+      { id: 'data-library', label: 'Data Library', icon: '▤' },
       { id: 'transform', label: 'Transform',    icon: '⇄' },
       { id: 'analyze',   label: 'Analyze',      icon: '📊' },
       { id: 'graphs',    label: 'Graphs',       icon: '📈' },
@@ -59,6 +60,7 @@ const App = (() => {
       { id: 'syntax',    icon: '📝', label: 'Syntax', requiresDataset: true },
       { id: 'sample-size', icon: '∑', label: I18N.getLang() === 'id' ? 'Ukuran Sampel & Power' : 'Sample Size & Power' },
       { id: 'report-builder', icon: '📝', label: I18N.getLang() === 'id' ? 'Pembuat Laporan Penelitian' : 'Research Report Builder' },
+      { id: 'data-library', icon: '▤', label: I18N.getLang() === 'id' ? 'Pustaka Data & Contoh Riset' : 'Data Library & Research Examples' },
       { id: 'quality',   icon: '◈',  label: I18N.getLang() === 'id' ? 'Kualitas Data' : 'Data Quality', requiresDataset: true },
       { id: 'ai',        icon: '🤖', label: 'AI Assistant', requiresDataset: true },
       { id: 'settings',  icon: '⚙',  label: 'Settings' },
@@ -233,9 +235,16 @@ const App = (() => {
       onclick: () => navigate('report-builder')
     }, isId ? 'Pembuat Laporan' : 'Report Builder');
 
+    const dataLibraryButton = el('button', {
+      type: 'button',
+      class: 'workflow-tool' + (_currentModule === 'data-library' ? ' active' : ''),
+      'aria-current': _currentModule === 'data-library' ? 'page' : null,
+      onclick: () => navigate('data-library')
+    }, isId ? 'Pustaka Data' : 'Data Library');
+
     ribbon.append(homeButton, stepNav);
     if (hasData) {
-      ribbon.append(tools, formulaButton, sampleSizeButton, reportBuilderButton);
+      ribbon.append(tools, formulaButton, sampleSizeButton, reportBuilderButton, dataLibraryButton);
       const cases = (typeof AnalysisEligibility !== 'undefined')
         ? AnalysisEligibility.getActualCaseCount(ds)
         : ds.cases.length;
@@ -246,7 +255,7 @@ const App = (() => {
       );
       ribbon.append(meta);
     } else {
-      ribbon.append(formulaButton, sampleSizeButton, reportBuilderButton);
+      ribbon.append(formulaButton, sampleSizeButton, reportBuilderButton, dataLibraryButton);
     }
   }
 
@@ -412,6 +421,7 @@ const App = (() => {
       case 'quality':   DataDiagnostics.render(workspace); break;
       case 'sample-size': SampleSizePowerUI.render(workspace); break;
       case 'report-builder': ReportBuilderUI.render(workspace); break;
+      case 'data-library': DataLibraryUI.render(workspace); break;
     }
     updateStatusBar();
   }
@@ -1031,8 +1041,13 @@ const App = (() => {
       )
     );
     learningSection.appendChild(learningGrid);
-    learningSection.appendChild(el('button', { type:'button', class:'home-advisor-link', onclick:()=>ResearchGuide.open() },
-      isId ? '✦ Ceritakan penelitian dan temukan analisis yang sesuai' : '✦ Describe your research and find a suitable analysis'));
+    const secondaryTools = el('div', { class:'home-secondary-tools' },
+      el('button', { type:'button', class:'home-library-link', onclick:()=>navigate('data-library') },
+        isId ? '▤ Jelajahi Pustaka Data & Contoh Riset →' : '▤ Explore Data Library & Research Examples →'),
+      el('button', { type:'button', class:'home-advisor-link', onclick:()=>ResearchGuide.open() },
+        isId ? '✦ Ceritakan penelitian dan temukan analisis yang sesuai' : '✦ Describe your research and find a suitable analysis')
+    );
+    learningSection.appendChild(secondaryTools);
 
     const projectSection = el('section', { class: 'home-project-section' });
     projectSection.appendChild(el('div', { class: 'home-section-heading' },
